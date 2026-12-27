@@ -1,15 +1,28 @@
 # AsliCheck
 
-AsliCheck is a mobile-first Flask demo for looking up Amazon product details,
-reviewing sample listing complaints, asking a seller for sample proof,
-checking a parcel batch code, and saving private proof and parcel reports.
-Built-in listings and complaints are made up; Amazon product details can be
-fetched from RapidAPI. The app does not determine whether a product is
-counterfeit, contact sellers, make purchases, or submit reports to a platform.
+AsliCheck is a Flask demo for checking sample product listings, looking up
+Amazon product details, and recording parcel concerns with optional evidence
+uploads.
+
+> **Important:** This is a prototype, not a counterfeit detector. The built-in
+> listings and complaint records are fictional. Amazon product details come
+> from RapidAPI and do not include AsliCheck complaint data. The app does not
+> contact sellers, submit reports to marketplaces, or verify the authenticity
+> of products or documents.
+
+## Features
+
+- Browse fictional sample listings and complaint records.
+- Look up one Amazon product by ASIN using the Scout - Amazon Data API.
+- Use a manual checklist when there is no listing in the demo data.
+- Optionally read text from a photo using OCR.space.
+- Create an account and save proof uploads and parcel reports privately through
+  Supabase.
 
 ## Run locally on Windows
 
-Open PowerShell in the project folder and run:
+You need Python and PowerShell. From the project folder, create and activate a
+virtual environment, then install the dependencies:
 
 ```powershell
 python -m venv .venv
@@ -17,185 +30,115 @@ python -m venv .venv
 python -m pip install -r requirements.txt
 ```
 
-`.env.example` lists the supported environment variables using placeholders.
-Flask does not load that file automatically; set the variables in PowerShell as
-shown below. Real `.env` files are ignored by Git.
-
-Generate a secret key:
+Set a Flask session secret and start the app:
 
 ```powershell
-python -c "import secrets; print(secrets.token_hex(32))"
-```
-
-Set the generated value and start Flask:
-
-```powershell
-$env:SECRET_KEY = "paste-generated-value-here"
+$env:SECRET_KEY = (python -c "import secrets; print(secrets.token_hex(32))")
 python app.py
 ```
 
 Open <http://127.0.0.1:5000>.
 
-## OCR photo reading
+The home page and fictional sample listings can be used without configuring
+Amazon, OCR, or Supabase. Account, upload, and report features require Supabase.
 
-Photo text reading uses OCR.space. Create an OCR.space API key and set it in
-PowerShell before starting Flask:
+## Configure integrations
 
-```powershell
-$env:OCR_SPACE_API_KEY = "your-ocr-space-key"
-```
+The app reads configuration from environment variables. `.env.example` is a
+placeholder reference only; Flask does not load it automatically. On Windows,
+set variables in PowerShell before running `python app.py`. In production, set
+them in your hosting provider's environment-variable settings.
 
-The key is optional. If it is missing or the OCR service fails, AsliCheck shows
-an error and you can continue without photo reading. Images must be JPG or PNG
-and uploads are limited to 4 MB per request. Do not commit API keys to the
-project.
+| Variable | Needed for | Notes |
+| --- | --- | --- |
+| `SECRET_KEY` | Flask sessions | Required. Generate a unique value; keep it private. |
+| `SUPABASE_URL` | Accounts, uploads, and reports | Your Supabase project's URL. |
+| `SUPABASE_ANON_KEY` | Accounts, uploads, and reports | Use the public/anon key, never the service-role or secret key. |
+| `SUPABASE_STORAGE_BUCKET` | Private uploads | Optional; defaults to `aslicheck-private`. |
+| `COOKIE_SECURE` | HTTPS deployments | Set to `true` on HTTPS hosting. Leave unset or `false` for local HTTP. |
+| `AMAZON_RAPIDAPI_KEY` | Amazon lookup | Optional. Get a key for the Scout - Amazon Data API on RapidAPI. |
+| `OCR_SPACE_API_KEY` | Photo text reading | Optional. Get a key from OCR.space. |
 
-## Amazon product lookup
+### Supabase setup
 
-Amazon product details use the Scout - Amazon Data API on RapidAPI. Subscribe
-to an API plan there, then set your RapidAPI key in PowerShell before starting
-Flask:
+1. Create a Supabase project and enable email/password sign-in.
+2. Create a **private** Storage bucket named `aslicheck-private`.
+3. Run [`supabase_setup.sql`](./supabase_setup.sql) once in the Supabase SQL
+   Editor. It creates the report/proof tables and user-specific security
+   policies.
+4. Set the Supabase environment variables from the table above. For local
+   PowerShell testing:
 
-```powershell
-$env:AMAZON_RAPIDAPI_KEY = "your-rapidapi-key"
-python app.py
-```
+   ```powershell
+   $env:SUPABASE_URL = "https://your-project-ref.supabase.co"
+   $env:SUPABASE_ANON_KEY = "your-public-anon-key"
+   $env:SUPABASE_STORAGE_BUCKET = "aslicheck-private"
+   python app.py
+   ```
 
-Paste an Amazon product URL containing an ASIN, such as
-`https://www.amazon.com/dp/B00B21TLQU`, into the link checker. The app sends the
-ASIN to the API for the US region. The key stays server-side and must not be
-committed. `data.py` remains available for the built-in demo links; Amazon API
-results do not include AsliCheck complaint records. The prominent Amazon
-search callout opens a dialog that accepts an Amazon product URL or ASIN and
-displays the single matching product in a table. This endpoint does not support
-searching the full catalog by product name.
+5. Register in AsliCheck and confirm your email if Supabase requires it. If
+   confirmation is enabled, configure the Supabase Auth Site URL for the
+   address where you are testing.
 
-## Accounts, private uploads, and report storage
+The app uses the signed-in user's access token with the public/anon project
+key. It does not need a service-role key. Never commit API keys, passwords,
+tokens, or real `.env` files.
 
-AsliCheck uses Supabase Auth for accounts, a private Supabase Storage bucket
-for proof/evidence files, and a Supabase table for report details. The app
-uses the user's access token and the public/anon project key; it does not need
-the Supabase service-role key. Create a Supabase project, enable email/password
-sign-in, create a **private** Storage bucket named `aslicheck-private`, and run
-the following SQL once in the Supabase SQL Editor:
+### Amazon product lookup
 
-```sql
-create table public.aslicheck_reports (
-    id uuid primary key,
-    user_id uuid not null references auth.users(id) on delete cascade,
-    order_id text not null,
-    product_url text not null default '',
-    product_name text,
-    parcel_batch_code text,
-    listing_batch_code text,
-    batch_match boolean,
-    description text not null,
-    evidence_files jsonb not null default '[]'::jsonb,
-    created_at timestamptz not null default now()
-);
+Set `AMAZON_RAPIDAPI_KEY` to a key for the Scout - Amazon Data API on RapidAPI.
+The lookup accepts an Amazon product URL containing an ASIN or a 10-character
+ASIN. It requests product data for the US region; it does not search the full
+Amazon catalog by product name.
 
-grant insert, select on public.aslicheck_reports to authenticated;
-alter table public.aslicheck_reports enable row level security;
+### OCR photo reading
 
-create policy "Users can insert their own reports"
-on public.aslicheck_reports
-for insert to authenticated
-with check ((select auth.uid()) = user_id);
+Set `OCR_SPACE_API_KEY` to enable OCR.space photo reading. Images must be JPG or
+PNG. If OCR is unavailable, you can continue without photo reading.
 
-create policy "Users can read their own reports"
-on public.aslicheck_reports
-for select to authenticated
-using ((select auth.uid()) = user_id);
+## Upload and privacy notes
 
-create table public.aslicheck_proofs (
-    id uuid primary key default gen_random_uuid(),
-    user_id uuid not null references auth.users(id) on delete cascade,
-    request_id text not null,
-    item_name text not null,
-    file_name text not null,
-    object_path text not null,
-    created_at timestamptz not null default now()
-);
+- Proof uploads accept PDF, JPG, or PNG invoices, and JPG/PNG batch or package
+  photos. Parcel evidence accepts JPG/PNG.
+- Uploads are checked for extension, file signature, and size (4 MB combined
+  per request). These checks are not malware scanning or authenticity
+  verification.
+- Reports and files submitted through the account workflows are stored in
+  Supabase and remain there until removed by the project owner. The demo does
+  not provide an in-app download or delete page.
+- Order IDs and descriptions are stored as submitted. Do not use real personal
+  or order information unless you have configured and reviewed your Supabase
+  project's access and retention settings.
 
-grant insert, select on public.aslicheck_proofs to authenticated;
-alter table public.aslicheck_proofs enable row level security;
+## Run tests
 
-create policy "Users can insert their own proofs"
-on public.aslicheck_proofs
-for insert to authenticated
-with check ((select auth.uid()) = user_id);
-
-create policy "Users can read their own proofs"
-on public.aslicheck_proofs
-for select to authenticated
-using ((select auth.uid()) = user_id);
-
-create policy "Users can upload to their own private folder"
-on storage.objects
-for insert to authenticated
-with check (
-    bucket_id = 'aslicheck-private'
-    and (storage.foldername(name))[1] = (select auth.uid()::text)
-);
-
-create policy "Users can read files in their own private folder"
-on storage.objects
-for select to authenticated
-using (
-    bucket_id = 'aslicheck-private'
-    and (storage.foldername(name))[1] = (select auth.uid()::text)
-);
-
-create policy "Users can delete files in their own private folder"
-on storage.objects
-for delete to authenticated
-using (
-    bucket_id = 'aslicheck-private'
-    and (storage.foldername(name))[1] = (select auth.uid()::text)
-);
-```
-
-Set these values in PowerShell before local testing:
+From the project folder:
 
 ```powershell
-$env:SUPABASE_URL = "https://your-project-ref.supabase.co"
-$env:SUPABASE_ANON_KEY = "your-public-or-anon-project-key"
-$env:SUPABASE_STORAGE_BUCKET = "aslicheck-private"
-python app.py
+python -m unittest discover -v
 ```
 
-Open **Create an account** in AsliCheck, register, confirm the email if
-Supabase requires it, and sign in. In Vercel, add the same Supabase variables,
-`SECRET_KEY`, and `COOKIE_SECURE=true` under **Project Settings → Environment
-Variables**. Never put the service-role key in this app or commit credentials.
-
-Invoices may be PDF/JPG/PNG; batch-code, package, and parcel evidence must be
-JPG/PNG. Files are checked by extension, signature, and size, with a 4 MB
-combined request limit. This is not malware scanning or authenticity
-verification. Uploaded files and report details remain in Supabase until
-deleted there; this demo does not yet provide an in-app delete/download page.
+The integration tests mock RapidAPI and Supabase; they do not verify live
+service credentials or cloud configuration.
 
 ## Deploy to Vercel
 
-1. Push the project to a Git provider such as GitHub.
-2. In Vercel, choose **New Project** and import the repository.
-3. Use the project folder as the root directory. Let Vercel detect Flask from
-   `app.py` and `requirements.txt`; leave the build command and output directory
-   at their defaults.
-4. Add `SECRET_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
-   `SUPABASE_STORAGE_BUCKET`, and `COOKIE_SECURE=true` under **Project
-   Settings → Environment Variables**. Add `OCR_SPACE_API_KEY` if photo text
-   reading is needed and `AMAZON_RAPIDAPI_KEY` for Amazon product lookup. Set
-   variables for the environments where you will run the app.
-5. Deploy the project.
+1. Push this project to GitHub and import the repository in Vercel.
+2. Use the project folder as the root directory and let Vercel detect the
+   Python app from `app.py` and `requirements.txt`.
+3. In **Project Settings → Environment Variables**, set `SECRET_KEY`,
+   `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `COOKIE_SECURE=true`. Set
+   `SUPABASE_STORAGE_BUCKET` if you use a bucket name other than the default.
+4. Add `AMAZON_RAPIDAPI_KEY` and `OCR_SPACE_API_KEY` if you want those optional
+   integrations.
+5. Deploy. `vercel.json` includes the `templates` and `static` directories
+   required by the app.
 
-`vercel.json` includes the templates and static assets in the Flask function.
-For CLI deployment, install Node.js, then run:
+## Project files
 
-```powershell
-npx vercel@latest login
-npx vercel@latest deploy
-npx vercel@latest deploy --prod
-```
-
-Keep local environment files and secret values out of Git.
+- `app.py` — Flask routes and integrations.
+- `data.py` — fictional sample listings and complaint records.
+- `templates/` — HTML pages.
+- `static/` — styles and images used by the pages.
+- `test_app.py` — automated tests.
+- `supabase_setup.sql` — Supabase tables and row/storage security policies.
