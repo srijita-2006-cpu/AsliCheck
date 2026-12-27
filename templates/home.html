@@ -249,12 +249,6 @@
                 <button class="primary-button" type="submit">Extract image text</button>
             </form>
 
-            <form action="{{ url_for('read_sample_photo') }}" method="post">
-                <button class="secondary-button" type="submit">
-                    Try sample parcel photo
-                </button>
-            </form>
-
             {% if ocr_message %}
             <p class="message" role="status">{{ ocr_message }}</p>
             {% endif %}

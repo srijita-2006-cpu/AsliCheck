@@ -1020,23 +1020,6 @@ def read_uploaded_photo():
     return redirect(url_for("home"))
 
 
-# Run OCR on the built-in parcel sample photo.
-@app.route("/read-sample-photo", methods=["POST"])
-def read_sample_photo():
-    sample_path = os.path.join(
-        app.static_folder,
-        "images",
-        "parcel.jpg",
-    )
-    with open(sample_path, "rb") as sample_file:
-        photo_bytes = sample_file.read()
-
-    ocr_text, ocr_message = read_photo_text(photo_bytes, "parcel.jpg")
-    session["ocr_text"] = ocr_text
-    session["ocr_message"] = ocr_message
-    return redirect(url_for("home"))
-
-
 # Validate a pasted link and find it in the demo data.
 @app.route("/check", methods=["GET", "POST"])
 def check_link():
