@@ -8,13 +8,16 @@ uploads.
 > listings and complaint records are fictional. Amazon product details come
 > from RapidAPI and do not include AsliCheck complaint data. The app does not
 > contact sellers, submit reports to marketplaces, or verify the authenticity
-> of products or documents.
+> of products or documents. The current Amazon lookup shows listing metadata;
+> it does not analyze review text or determine whether a product is counterfeit.
 
 ## Features
 
 - Browse fictional sample listings and complaint records.
 - Look up one Amazon product by ASIN using the Scout - Amazon Data API.
-- Follow a five-screen product, seller, price, payment, and purchase-decision
+- See a quick summary of Amazon listing details, including a cautious
+  interpretation of the aggregate star rating and rating count, then optionally
+  follow a five-screen product, seller, price, payment, and purchase-decision
   checklist.
 - Extract visible text from up to five product screenshots or images using
   OCR.space. This is text extraction, not image or authenticity analysis.
@@ -113,9 +116,10 @@ API keys, passwords, tokens, or real `.env` files.
 ### Amazon product lookup
 
 Set `AMAZON_RAPIDAPI_KEY` to a key for the Scout - Amazon Data API on RapidAPI.
-The lookup accepts an Amazon product URL containing an ASIN or a 10-character
-ASIN. It requests product data for the US region; it does not search the full
-Amazon catalog by product name.
+The lookup accepts an Amazon product URL containing an ASIN, supported short
+links such as `amzn.in/d/<ASIN>`, or a 10-character ASIN. It requests product
+data for the US region; it does not search the full Amazon catalog by product
+name.
 
 ### OCR photo reading
 

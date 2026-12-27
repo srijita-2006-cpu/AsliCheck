@@ -932,6 +932,43 @@ textarea {
     margin-bottom: 10px;
 }
 
+.amazon-quick-review {
+    margin-top: 16px;
+    padding: 18px;
+    border: 1px solid #E5EAF2;
+    border-left: 4px solid var(--accent);
+    border-radius: 12px;
+    background: #FFF7ED;
+    line-height: 1.5;
+}
+
+.amazon-quick-review .decision-eyebrow {
+    margin-bottom: 6px;
+}
+
+.amazon-quick-review h3 {
+    margin-bottom: 8px;
+    font-size: 19px;
+}
+
+.amazon-quick-review ul {
+    margin: 10px 0;
+    padding-left: 22px;
+}
+
+.amazon-quick-review li + li {
+    margin-top: 5px;
+}
+
+.amazon-quick-review-note {
+    margin-bottom: 0;
+}
+
+.amazon-search-message {
+    line-height: 1.55;
+    white-space: pre-line;
+}
+
 .product-search-form label {
     display: block;
     margin-bottom: 8px;

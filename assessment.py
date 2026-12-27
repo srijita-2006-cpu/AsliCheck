@@ -44,6 +44,102 @@ def parse_price(value):
     return amount
 
 
+def summarize_rating_signal(rating, rating_count):
+    rating_value = None
+    if isinstance(rating, (int, float)) and not isinstance(rating, bool):
+        if math.isfinite(rating) and 0 <= rating <= 5:
+            rating_value = float(rating)
+    elif isinstance(rating, str):
+        rating_match = re.fullmatch(
+            r"\s*([0-5](?:\.\d+)?)\s*(?:/5)?\s*",
+            rating,
+        )
+        if rating_match is not None:
+            parsed_rating = float(rating_match.group(1))
+            if math.isfinite(parsed_rating) and 0 <= parsed_rating <= 5:
+                rating_value = parsed_rating
+
+    count_value = None
+    if isinstance(rating_count, int) and not isinstance(rating_count, bool):
+        if rating_count >= 0:
+            count_value = rating_count
+    elif isinstance(rating_count, str):
+        count_text = rating_count.strip()
+        if re.fullmatch(r"(?:\d+|\d{1,3}(?:,\d{3})+)", count_text):
+            count_value = int(count_text.replace(",", ""))
+
+    if rating_value is None and count_value is None:
+        return (
+            "The lookup did not return usable rating data, so there is no "
+            "customer-rating signal to summarize. It cannot determine "
+            "authenticity."
+        )
+    if rating_value is None:
+        return (
+            "The listing reports "
+            + format(count_value, ",")
+            + " ratings but no usable average score. The count alone does "
+            "not show whether customer feedback is positive or negative, "
+            "and it cannot determine authenticity."
+        )
+
+    rating_text = format(rating_value, ".1f")
+    if count_value is None:
+        return (
+            "The reported average is "
+            + rating_text
+            + "/5, but the number of ratings is unavailable, so the strength "
+            "of this customer-feedback signal is unclear. It does not verify "
+            "authenticity."
+        )
+    if count_value < 20:
+        return (
+            "The average is "
+            + rating_text
+            + "/5 from "
+            + format(count_value, ",")
+            + " ratings, a small feedback sample. Treat it as a weak customer-"
+            "satisfaction signal, not evidence of authenticity."
+        )
+    if rating_value < 3:
+        return (
+            "The low average of "
+            + rating_text
+            + "/5 across "
+            + format(count_value, ",")
+            + " ratings may signal customer-satisfaction concerns. Check "
+            "recent low-star reviews for recurring issues; this is not proof "
+            "the item is counterfeit."
+        )
+    if rating_value < 4:
+        return (
+            "The average of "
+            + rating_text
+            + "/5 across "
+            + format(count_value, ",")
+            + " ratings is mixed. Review recent low-star feedback for "
+            "recurring concerns; ratings cannot verify authenticity."
+        )
+    if rating_value >= 4.3 and count_value >= 100:
+        return (
+            "The favorable average of "
+            + rating_text
+            + "/5 across "
+            + format(count_value, ",")
+            + " ratings is a positive customer-satisfaction signal. It does "
+            "not prove the item or seller is authentic, or that reviews are "
+            "genuine."
+        )
+    return (
+        "The average of "
+        + rating_text
+        + "/5 across "
+        + format(count_value, ",")
+        + " ratings is a limited customer-feedback signal. It does not verify "
+        "the seller or product's authenticity."
+    )
+
+
 def build_assessment_summary(assessment):
     seller = assessment.get("seller", {})
     product = assessment.get("product", {})

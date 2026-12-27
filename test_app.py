@@ -38,6 +38,10 @@ class AppWorkflowTests(unittest.TestCase):
         )
 
         self.assertEqual(asin, "B00B21TLQU")
+        self.assertEqual(
+            app_module.get_amazon_asin("https://amzn.in/d/B0D4R31HWL"),
+            "B0D4R31HWL",
+        )
         self.assertIsNone(
             app_module.get_amazon_asin(
                 "https://amazon.com.example.org/dp/B00B21TLQU"
@@ -129,19 +133,42 @@ class AppWorkflowTests(unittest.TestCase):
             with patch(
                 "urllib.request.urlopen",
                 return_value=FakeResponse(api_result),
-            ):
+            ) as urlopen:
                 response = self.client.post(
                     "/amazon-product-search",
-                    data={"query": "B00B21TLQU"},
+                    data={"query": "https://amzn.in/d/B0D4R31HWL"},
                     follow_redirects=True,
                 )
 
         self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            "asin=B0D4R31HWL",
+            urlopen.call_args.args[0].full_url,
+        )
         self.assertIn(b'data-open-after-search="true"', response.data)
         self.assertIn(b"VIVO Single Monitor Desk Mount", response.data)
         self.assertIn(b"20,558", response.data)
         self.assertIn(b"In Stock", response.data)
+        self.assertIn(b"favorable average", response.data)
+        self.assertIn(b"20,558 ratings", response.data)
         self.assertIn(b"<table", response.data)
+        self.assertIn(b"Authenticity: not determined", response.data)
+        self.assertIn(b"does not currently show the seller's identity", response.data)
+        self.assertIn(b"review text", response.data)
+        self.assertIn(b"Open detailed checks (optional)", response.data)
+
+        assessment_response = self.client.post(
+            "/assessment/start-amazon",
+            follow_redirects=True,
+        )
+        self.assertEqual(assessment_response.status_code, 200)
+        self.assertIn(b"Seller details", assessment_response.data)
+        with self.client.session_transaction() as client_session:
+            product = client_session["purchase_assessment"]["product"]
+        self.assertEqual(product["name"], "VIVO Single Monitor Desk Mount")
+        self.assertEqual(product["current_price"], "34.99")
+        self.assertEqual(product["currency"], "USD")
+        self.assertEqual(product["source_note"], "Amazon product-data API")
 
     def test_footer_search_rejects_product_names(self):
         with patch("urllib.request.urlopen") as urlopen:
@@ -152,8 +179,10 @@ class AppWorkflowTests(unittest.TestCase):
             )
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b"We couldn&#39;t find an ASIN", response.data)
-        self.assertIn(b"short share link", response.data)
+        self.assertIn(b"We couldn&#39;t find a valid ASIN", response.data)
+        self.assertIn(b"Product specifications", response.data)
+        self.assertIn(b"Item details", response.data)
+        self.assertIn(b"10-character code", response.data)
         urlopen.assert_not_called()
 
     def test_footer_search_explains_asin_not_found_by_api(self):
@@ -175,7 +204,24 @@ class AppWorkflowTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"could not find a product for that ASIN", response.data)
-        self.assertIn(b"Check the code or product link", response.data)
+        self.assertIn(b"Product specifications", response.data)
+        self.assertIn(b"Item details", response.data)
+        self.assertIn(b"Paste that code here", response.data)
+
+    def test_rating_signal_is_cautious_and_handles_sparse_or_missing_data(self):
+        favorable_signal = assessment_module.summarize_rating_signal(
+            "4.4",
+            "1,192",
+        )
+        self.assertIn("positive customer-satisfaction signal", favorable_signal)
+        self.assertIn("does not prove", favorable_signal)
+
+        sparse_signal = assessment_module.summarize_rating_signal(4.8, 8)
+        self.assertIn("small feedback sample", sparse_signal)
+
+        no_signal = assessment_module.summarize_rating_signal(None, None)
+        self.assertIn("did not return usable rating data", no_signal)
+        self.assertIn("cannot determine authenticity", no_signal)
 
     def test_missing_key_does_not_make_api_request(self):
         with patch.dict(os.environ, {"AMAZON_RAPIDAPI_KEY": ""}):

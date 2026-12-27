@@ -24,6 +24,7 @@ from werkzeug.utils import secure_filename
 import data
 from assessment import build_assessment_summary
 from assessment import parse_price
+from assessment import summarize_rating_signal
 
 
 OCR_SPACE_ENDPOINT = "https://api.ocr.space/parse/image"
@@ -31,6 +32,15 @@ AMAZON_RAPIDAPI_HOST = "scout-amazon-data.p.rapidapi.com"
 SUPABASE_BUCKET = "aslicheck-private"
 MAX_UPLOAD_SIZE = 4 * 1024 * 1024
 MAX_REQUEST_SIZE = MAX_UPLOAD_SIZE + 64 * 1024
+ASIN_HELP_TEXT = (
+    "Most reliable way to find the ASIN on Amazon:\n"
+    "1. Open the exact product listing in Amazon (choose the correct size, "
+    "color, or variant).\n"
+    "2. Scroll down to Product specifications or Product information.\n"
+    "3. Find the Item details section.\n"
+    "4. Copy the ASIN shown there. It is a 10-character code.\n"
+    "5. Paste that code here and search again."
+)
 
 
 class SupabaseError(Exception):
@@ -415,6 +425,7 @@ def get_amazon_asin(link_text):
         "amazon.com.mx",
         "amazon.com.br",
         "amazon.com.tr",
+        "amzn.in",
     ]
     is_amazon_domain = False
     for domain in amazon_domains:
@@ -429,7 +440,7 @@ def get_amazon_asin(link_text):
 
     asin_pattern = re.compile(r"[A-Z0-9]{10}", re.IGNORECASE)
     path_match = re.search(
-        r"/(?:dp|gp/product|gp/aw/d)/([A-Z0-9]{10})(?:[/?]|$)",
+        r"/(?:dp|d|gp/product|gp/aw/d)/([A-Z0-9]{10})(?:[/?]|$)",
         parsed_link.path,
         re.IGNORECASE,
     )
@@ -465,8 +476,9 @@ def fetch_amazon_listing(asin):
     except urllib.error.HTTPError as error:
         if error.code == 404:
             return None, (
-                "Amazon could not find a product for that ASIN. Check the code "
-                "or product link and try again."
+                "Amazon could not find a product for that ASIN in the US "
+                "catalog. Confirm that the code matches the exact product "
+                "variant.\n\n" + ASIN_HELP_TEXT
             )
         return None, "Amazon API returned HTTP " + str(error.code) + "."
     except (urllib.error.URLError, TimeoutError):
@@ -485,8 +497,9 @@ def fetch_amazon_listing(asin):
     product_name = response_data.get("product_name")
     if not isinstance(product_name, str) or product_name.strip() == "":
         return None, (
-            "Amazon returned no product details for that ASIN. Check the code "
-            "or try a product available in the US Amazon catalog."
+            "Amazon returned no product details for that ASIN. It may not be "
+            "available in the US catalog. Confirm the code and product "
+            "variant.\n\n" + ASIN_HELP_TEXT
         )
 
     price_info = response_data.get("price_info", {})
@@ -519,6 +532,7 @@ def fetch_amazon_listing(asin):
         "price": price,
         "product_rating": product_rating,
         "rating_count": rating_count,
+        "rating_signal": summarize_rating_signal(product_rating, rating_count),
         "availability": availability,
         "price_currency": "USD",
         "source": "amazon_api",
@@ -904,19 +918,60 @@ def amazon_product_search():
     session["amazon_search_open"] = True
     session["amazon_search_query"] = search_query
     session["amazon_search_result"] = None
+    session.pop("amazon_assessment_listing", None)
     if asin is None:
         session["amazon_search_message"] = (
-            "We couldn't find an ASIN in that input. Paste the full Amazon "
-            "product-page URL (not a product name or short share link), or "
-            "enter the 10-character ASIN. To use a short share link, open it "
-            "in a browser first and copy the final product-page URL."
+            "We couldn't find a valid ASIN in that input. Paste an Amazon "
+            "product link or enter the 10-character ASIN.\n\n" + ASIN_HELP_TEXT
         )
     else:
         listing, message = fetch_amazon_listing(asin)
         session["amazon_search_result"] = listing
+        if listing is not None:
+            session["amazon_assessment_listing"] = listing
         session["amazon_search_message"] = message
 
     return redirect(url_for("home"))
+
+
+@app.route("/assessment/start-amazon", methods=["POST"])
+def start_amazon_assessment():
+    listing = session.pop("amazon_assessment_listing", None)
+    if not isinstance(listing, dict) or listing.get("source") != "amazon_api":
+        session["home_message"] = (
+            "Search for an Amazon product first, then continue to its "
+            "purchase assessment."
+        )
+        return redirect(url_for("home"))
+
+    asin = listing.get("asin")
+    product_name = listing.get("product_name")
+    if (
+        not isinstance(asin, str)
+        or re.fullmatch(r"[A-Z0-9]{10}", asin, re.IGNORECASE) is None
+        or not isinstance(product_name, str)
+        or product_name.strip() == ""
+    ):
+        session["home_message"] = (
+            "The product details could not be carried into the assessment. "
+            "Search for the product again."
+        )
+        return redirect(url_for("home"))
+
+    session.pop("purchase_assessment", None)
+    assessment = get_purchase_assessment()
+    price = listing.get("price")
+    assessment["product"] = {
+        "name": product_name.strip(),
+        "url": "https://www.amazon.com/dp/" + asin.upper(),
+        "current_price": "" if price is None else str(price),
+        "usual_price": "",
+        "currency": listing.get("price_currency", "USD"),
+        "source_note": "Amazon product-data API",
+    }
+    assessment["seller"]["name"] = str(listing.get("seller_name") or "")
+    session["purchase_assessment"] = assessment
+    return redirect(url_for("assessment_seller"))
 
 
 # Check uploaded photo text without saving the image.

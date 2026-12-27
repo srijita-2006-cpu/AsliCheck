@@ -270,7 +270,7 @@
             aria-labelledby="amazon-product-dialog-title"
             data-open-after-search="{{ 'true' if amazon_search_open else 'false' }}">
         <h2 id="amazon-product-dialog-title">Search Amazon product details</h2>
-        <p>You do not need to find the ASIN yourself. Open the product in Amazon and paste its full link from the address bar (or use Share); AsliCheck extracts the ASIN from the link. You can also enter the 10-character ASIN directly. Short share links may not work, so open them first and copy the final product-page URL. This searches one product at a time in the US region.</p>
+        <p>You do not need to find the ASIN yourself. Paste an Amazon product link (including supported short links that contain the ASIN) or enter the 10-character ASIN directly. If a short link does not contain the ASIN, open it and copy the final product-page URL. This searches one product at a time in the US region.</p>
 
         <form class="product-search-form" action="{{ url_for('amazon_product_search') }}"
               method="post">
@@ -283,7 +283,7 @@
         </form>
 
         {% if amazon_search_message %}
-        <p class="message" role="status">{{ amazon_search_message }}</p>
+        <p class="message amazon-search-message" role="status">{{ amazon_search_message }}</p>
         {% endif %}
 
         {% if amazon_search_result %}
@@ -329,6 +329,25 @@
                 </tbody>
             </table>
         </div>
+        <section class="amazon-quick-review" aria-labelledby="amazon-quick-review-title">
+            <p class="decision-eyebrow">QUICK LISTING CHECK</p>
+            <h3 id="amazon-quick-review-title">Authenticity: not determined</h3>
+            <p>This lookup provides listing details, but it cannot tell whether the product is genuine or counterfeit.</p>
+            <h4>Customer-rating signal</h4>
+            <p>{{ amazon_search_result.rating_signal }}</p>
+            <ul>
+                <li>The current integration shows the product title, price, star rating, rating count, and availability.</li>
+                <li>It does not currently show the seller's identity or review text, so those cannot be checked here.</li>
+                <li>Ratings and review counts are not proof of authenticity.</li>
+            </ul>
+            <p class="amazon-quick-review-note">For a more detailed buying-safety review, you can optionally continue through the seller, product, price, payment, and delivery checks.</p>
+        </section>
+        <form class="journey-actions amazon-assessment-action"
+              action="{{ url_for('start_amazon_assessment') }}" method="post">
+            <button class="primary-button" type="submit">
+                Open detailed checks (optional)
+            </button>
+        </form>
         {% endif %}
 
         <form method="dialog" class="dialog-close-form">
