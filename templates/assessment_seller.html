@@ -1,0 +1,64 @@
+<!doctype html>
+{% from "_assessment_macros.html" import status_field %}
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Seller verification | AsliCheck</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="seller-page">
+    <header class="site-header">
+        <a class="brand" href="{{ url_for('home') }}">AsliCheck</a>
+        {% include "_account_nav.html" %}
+    </header>
+    <main class="screen">
+        {% include "_assessment_progress.html" %}
+        <h1>Seller details</h1>
+        <p>Record what you can see on the retailer's page. AsliCheck does not
+           independently verify seller identity, business records, or evidence.</p>
+        {% if message %}
+        <p class="message" role="alert">{{ message }}</p>
+        {% endif %}
+
+        <form class="assessment-form" action="{{ url_for('assessment_seller') }}" method="post">
+            <label for="seller_name">Seller or business name shown</label>
+            <input id="seller_name" name="seller_name" type="text" maxlength="160"
+                   value="{{ seller.name }}">
+
+            <label for="profile_url">Seller profile or business website</label>
+            <input id="profile_url" name="profile_url" type="text" maxlength="500"
+                   value="{{ seller.profile_url }}">
+
+            {{ status_field("identity_clear", "Is the seller identity clear?", seller.identity_clear) }}
+            {{ status_field("business_details", "Are business details available to review?", seller.business_details) }}
+            {{ status_field("contact_visible", "Is an official contact channel shown?", seller.contact_visible) }}
+            {{ status_field("invoice_available", "Is invoice availability stated?", seller.invoice_available) }}
+            {{ status_field("authenticity_evidence", "Is sourcing or authenticity evidence offered?", seller.authenticity_evidence) }}
+
+            <fieldset class="assessment-choice">
+                <legend>Did the seller communication include any of these?</legend>
+                {% for value, label in [
+                    ("pressure", "Pressure to decide or pay quickly"),
+                    ("off_platform", "A request to communicate or pay outside the retailer"),
+                    ("contradictions", "Statements that conflict with the listing"),
+                    ("guarantees", "Claims that are difficult to verify")
+                ] %}
+                <label>
+                    <input type="checkbox" name="communication_flags" value="{{ value }}"
+                           {% if value in seller.communication_flags %}checked{% endif %}>
+                    {{ label }}
+                </label>
+                {% endfor %}
+            </fieldset>
+            <p class="form-help">Only select issues you personally observed. These
+               answers are not independently checked.</p>
+            <div class="journey-actions">
+                <button class="primary-button" type="submit">Continue to product and price</button>
+                <a class="text-button" href="{{ url_for('home') }}">Back to product analysis</a>
+            </div>
+        </form>
+    </main>
+    <footer>Seller details are user-provided and not verified by AsliCheck.</footer>
+</body>
+</html>

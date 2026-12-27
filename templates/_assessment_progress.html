@@ -1,0 +1,25 @@
+<nav class="assessment-progress" aria-label="Purchase check progress">
+    <ol>
+        {% for endpoint, label in assessment_steps %}
+        <li class="{% if loop.index == active_step %}active{% elif loop.index < active_step %}complete{% endif %}"
+            aria-label="{{ label }}{% if loop.index == active_step %}, current step{% endif %}">
+            {% if loop.index < active_step %}
+            <a href="{{ url_for(endpoint) }}" aria-label="Return to {{ label }}">
+                <span class="assessment-progress-dot" aria-hidden="true"></span>
+                <span class="sr-only">{{ label }}</span>
+            </a>
+            {% elif loop.index == active_step %}
+            <span aria-current="step">
+                <span class="assessment-progress-dot" aria-hidden="true"></span>
+                <span class="sr-only">{{ label }}, current step</span>
+            </span>
+            {% else %}
+            <span>
+                <span class="assessment-progress-dot" aria-hidden="true"></span>
+                <span class="sr-only">{{ label }}</span>
+            </span>
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ol>
+</nav>

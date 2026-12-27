@@ -14,9 +14,15 @@ uploads.
 
 - Browse fictional sample listings and complaint records.
 - Look up one Amazon product by ASIN using the Scout - Amazon Data API.
-- Use a manual checklist when there is no listing in the demo data.
-- Optionally read text from a photo using OCR.space.
-- Create an account and save proof uploads and parcel reports privately through
+- Follow a five-screen product, seller, price, payment, and purchase-decision
+  checklist.
+- Extract visible text from up to five product screenshots or images using
+  OCR.space. This is text extraction, not image or authenticity analysis.
+- Generate an editable seller message from selected concerns. Copy and send it
+  yourself; AsliCheck does not contact sellers or receive replies.
+- Save, compare, and export assessments. Saved assessments are private to the
+  signed-in account.
+- Create an account and save parcel reports and evidence privately through
   Supabase.
 
 ## Run locally on Windows
@@ -53,7 +59,7 @@ them in your hosting provider's environment-variable settings.
 | --- | --- | --- |
 | `SECRET_KEY` | Flask sessions | Required. Generate a unique value; keep it private. |
 | `SUPABASE_URL` | Accounts, uploads, and reports | Your Supabase project's URL. |
-| `SUPABASE_ANON_KEY` | Accounts, uploads, and reports | Use the public/anon key, never the service-role or secret key. |
+| `SUPABASE_PUBLISHABLE_KEY` | Accounts, uploads, and reports | Copy the publishable key (`sb_publishable_...`) from Supabase. Do not use a secret key. |
 | `SUPABASE_STORAGE_BUCKET` | Private uploads | Optional; defaults to `aslicheck-private`. |
 | `COOKIE_SECURE` | HTTPS deployments | Set to `true` on HTTPS hosting. Leave unset or `false` for local HTTP. |
 | `AMAZON_RAPIDAPI_KEY` | Amazon lookup | Optional. Get a key for the Scout - Amazon Data API on RapidAPI. |
@@ -63,26 +69,46 @@ them in your hosting provider's environment-variable settings.
 
 1. Create a Supabase project and enable email/password sign-in.
 2. Create a **private** Storage bucket named `aslicheck-private`.
-3. Run [`supabase_setup.sql`](./supabase_setup.sql) once in the Supabase SQL
-   Editor. It creates the report/proof tables and user-specific security
-   policies.
-4. Set the Supabase environment variables from the table above. For local
+3. For a new Supabase project, run [`supabase_setup.sql`](./supabase_setup.sql)
+   once in the Supabase SQL Editor. It creates the report and assessment tables
+   with user-specific security policies. If you already ran an earlier version
+   of this setup, run [`supabase_migration_assessments.sql`](./supabase_migration_assessments.sql)
+   to add the saved-assessment table and policies; do not rerun the original
+   setup script.
+4. In **Project Settings → API Keys**, copy the **Publishable key**. Also copy
+   the **Project URL** from the **Connect** dialog. Do not use the secret key:
+   it bypasses Row Level Security and is not needed by this app.
+5. Set the Supabase environment variables from the table above. For local
    PowerShell testing:
 
    ```powershell
    $env:SUPABASE_URL = "https://your-project-ref.supabase.co"
-   $env:SUPABASE_ANON_KEY = "your-public-anon-key"
+   $env:SUPABASE_PUBLISHABLE_KEY = "sb_publishable_your-key"
    $env:SUPABASE_STORAGE_BUCKET = "aslicheck-private"
    python app.py
    ```
 
-5. Register in AsliCheck and confirm your email if Supabase requires it. If
+6. Register in AsliCheck and confirm your email if Supabase requires it. If
    confirmation is enabled, configure the Supabase Auth Site URL for the
    address where you are testing.
 
-The app uses the signed-in user's access token with the public/anon project
-key. It does not need a service-role key. Never commit API keys, passwords,
-tokens, or real `.env` files.
+#### Confirmation email not arriving?
+
+The login page includes **Resend confirmation email**. Supabase's default
+email sender is for development: it may only deliver to addresses belonging
+to your Supabase organization, and sending is rate-limited. Check the spam
+folder and the **Authentication → Users** page to see whether the account was
+created. For local-only testing, you can turn off email confirmation in the
+Supabase Email provider settings and create a fresh account. To send
+confirmations to other addresses, configure a custom SMTP provider in the
+Supabase Auth SMTP settings. Do not repeatedly request resends; wait if you
+reach the provider's rate limit.
+
+The app sends the publishable key as the `apikey` and uses the signed-in user's
+access token for authenticated requests. The legacy `SUPABASE_ANON_KEY` is
+accepted as a temporary compatibility fallback, but new setups should use
+`SUPABASE_PUBLISHABLE_KEY`. The app does not need a secret key. Never commit
+API keys, passwords, tokens, or real `.env` files.
 
 ### Amazon product lookup
 
@@ -98,17 +124,32 @@ PNG. If OCR is unavailable, you can continue without photo reading.
 
 ## Upload and privacy notes
 
-- Proof uploads accept PDF, JPG, or PNG invoices, and JPG/PNG batch or package
-  photos. Parcel evidence accepts JPG/PNG.
+- Seller messages are prepared for manual sending and are never sent by
+  AsliCheck. They are included in a saved assessment only if you choose to save
+  it. Seller replies and seller documents are not received by the app.
+- Product-image uploads are sent to OCR.space for visible-text extraction and
+  are not stored by AsliCheck. OCR does not identify visual inconsistencies or
+  authenticate a product.
+- Parcel report evidence accepts JPG/PNG and is stored privately in Supabase
+  with the report.
 - Uploads are checked for extension, file signature, and size (4 MB combined
   per request). These checks are not malware scanning or authenticity
   verification.
-- Reports and files submitted through the account workflows are stored in
-  Supabase and remain there until removed by the project owner. The demo does
-  not provide an in-app download or delete page.
+- Parcel reports and evidence are stored in Supabase until removed; there is no
+  in-app report download/delete page. Saved assessments can be removed from
+  **Saved checks**.
 - Order IDs and descriptions are stored as submitted. Do not use real personal
   or order information unless you have configured and reviewed your Supabase
   project's access and retention settings.
+- Seller names, product observations, payment answers, and assessments are
+  based on information entered by the user. The app does not independently
+  verify seller identity, business records, price history, payment protection,
+  product authenticity, or the user's observations. Recommendations are not
+  guarantees.
+- If you used an earlier version to upload simulated seller proof, those files
+  and rows are not removed automatically. Review and remove any old files and
+  rows from Supabase Storage and the `aslicheck_proofs` table if no longer
+  needed. The current version no longer uses that table.
 
 ## Run tests
 
@@ -127,7 +168,7 @@ service credentials or cloud configuration.
 2. Use the project folder as the root directory and let Vercel detect the
    Python app from `app.py` and `requirements.txt`.
 3. In **Project Settings → Environment Variables**, set `SECRET_KEY`,
-   `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `COOKIE_SECURE=true`. Set
+   `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `COOKIE_SECURE=true`. Set
    `SUPABASE_STORAGE_BUCKET` if you use a bucket name other than the default.
 4. Add `AMAZON_RAPIDAPI_KEY` and `OCR_SPACE_API_KEY` if you want those optional
    integrations.
@@ -137,8 +178,11 @@ service credentials or cloud configuration.
 ## Project files
 
 - `app.py` — Flask routes and integrations.
+- `assessment.py` — user-answer-based findings and message generation.
 - `data.py` — fictional sample listings and complaint records.
 - `templates/` — HTML pages.
 - `static/` — styles and images used by the pages.
 - `test_app.py` — automated tests.
 - `supabase_setup.sql` — Supabase tables and row/storage security policies.
+- `supabase_migration_assessments.sql` — add saved assessments to an existing
+  Supabase setup.

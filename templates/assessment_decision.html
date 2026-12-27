@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Purchase decision | AsliCheck</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="home-page">
+    <header class="site-header">
+        <a class="brand" href="{{ url_for('home') }}">AsliCheck</a>
+        {% include "_account_nav.html" %}
+    </header>
+    <main class="screen decision-screen">
+        {% include "_assessment_progress.html" %}
+        <p class="decision-eyebrow">PURCHASE CHECK</p>
+        <h1>Your buying snapshot</h1>
+        <p class="decision-intro">A clear summary of the details you entered and what to do next.</p>
+        {% if saved_message %}
+        <p class="message" role="status">{{ saved_message }}</p>
+        {% endif %}
+        {% if save_prompt %}
+        <p class="message" role="status">You are signed in. Save this check to add it to your private shortlist.</p>
+        {% endif %}
+
+        <section class="decision-card decision-hero">
+            <p class="risk-label
+                {% if summary.risk_level == 'High concern' %}risk-high
+                {% elif summary.risk_level == 'Needs more checking' %}risk-check
+                {% else %}risk-low{% endif %}">{{ summary.risk_level }}</p>
+            <h2>{{ summary.recommendation }}</h2>
+            <p class="decision-reason">{{ summary.recommendation_reason }}</p>
+            {% if assessment.product.name or assessment.product.current_price %}
+            <div class="decision-product">
+                {% if assessment.product.name %}
+                <span><strong>Product</strong>{{ assessment.product.name }}</span>
+                {% endif %}
+                {% if assessment.product.current_price %}
+                <span><strong>Listed price</strong>{{ assessment.product.currency }} {{ assessment.product.current_price }}</span>
+                {% endif %}
+            </div>
+            {% endif %}
+            {% if assessment.product.url %}
+            <a class="listing-link" href="{{ assessment.product.url }}" target="_blank"
+               rel="noopener noreferrer">Open product listing</a>
+            {% endif %}
+            <p class="notice">This summary uses only information you provided. It does not independently verify the seller, listing, payment, or product authenticity.</p>
+        </section>
+
+        <section class="signal-summary" aria-label="Summary of reported checks">
+            <div class="signal-card signal-positive">
+                <span class="signal-count">{{ summary.positive_signs|length }}</span>
+                <span class="signal-label">Positive signs</span>
+                <span class="signal-caption">reported by you</span>
+            </div>
+            <div class="signal-card signal-warning">
+                <span class="signal-count">{{ summary.warning_signs|length }}</span>
+                <span class="signal-label">Warnings</span>
+                <span class="signal-caption">to review</span>
+            </div>
+            <div class="signal-card signal-missing">
+                <span class="signal-count">{{ summary.missing_information|length }}</span>
+                <span class="signal-label">Unclear details</span>
+                <span class="signal-caption">still to check</span>
+            </div>
+        </section>
+        <p class="signal-caption signal-disclaimer">These are counts of your answers, not a product score.</p>
+
+        <section class="result-card decision-details">
+            <h2>Review your checks</h2>
+            <details class="review-item">
+                <summary>Positive signs <span class="review-count">{{ summary.positive_signs|length }}</span></summary>
+                {% if summary.positive_signs %}
+                <ul>{% for item in summary.positive_signs %}<li>{{ item }}</li>{% endfor %}</ul>
+                {% else %}<p>No positive signs were selected.</p>{% endif %}
+            </details>
+            <details class="review-item">
+                <summary>Warning signs <span class="review-count">{{ summary.warning_signs|length }}</span></summary>
+                {% if summary.warning_signs %}
+                <ul class="warning-list">{% for item in summary.warning_signs %}<li>{{ item }}</li>{% endfor %}</ul>
+                {% else %}<p>No warning signs were selected.</p>{% endif %}
+            </details>
+            <details class="review-item">
+                <summary>Still missing or unclear <span class="review-count">{{ summary.missing_information|length }}</span></summary>
+                {% if summary.missing_information %}
+                <ul>{% for item in summary.missing_information %}<li>{{ item }}</li>{% endfor %}</ul>
+                {% else %}<p>No unanswered checks were reported.</p>{% endif %}
+            </details>
+            <details class="review-item">
+                <summary>Practical next steps <span class="review-count">{{ summary.next_steps|length }}</span></summary>
+                <ul>{% for item in summary.next_steps %}<li>{{ item }}</li>{% endfor %}</ul>
+            </details>
+            {% if assessment.product.source_note %}
+            <p class="source-note"><strong>Product information source:</strong> {{ assessment.product.source_note }}</p>
+            {% endif %}
+        </section>
+
+        <section class="result-card decision-questions">
+            <details class="review-item">
+                <summary>Questions to clarify <span class="review-count">{{ summary.questions|length }}</span></summary>
+                {% if summary.questions %}
+                <ul>{% for question in summary.questions %}<li>{{ question }}</li>{% endfor %}</ul>
+                {% else %}
+                <p>No specific questions were generated from the answers provided.</p>
+                {% endif %}
+            </details>
+        </section>
+
+        <section class="result-card message-card">
+            <details class="review-item">
+                <summary>Your message to the seller</summary>
+                <p>Edit if needed, copy it, then send it yourself using the retailer's contact channel. AsliCheck does not send it or receive a reply. The message is stored only if you choose to save the assessment.</p>
+                <form class="assessment-form" action="{{ url_for('save_assessment') }}" method="post">
+                    <label for="seller-message">Message to copy or save</label>
+                    <textarea id="seller-message" name="seller_message" rows="5"
+                              maxlength="2000">{{ summary.seller_message }}</textarea>
+                    <div class="decision-message-actions">
+                        <button class="primary-button" id="copy-assessment-message"
+                                type="button">Copy message</button>
+                        <button class="secondary-button" type="submit">Save assessment</button>
+                    </div>
+                </form>
+                <form class="export-form" action="{{ url_for('export_assessment') }}"
+                      method="post">
+                    <input id="export-message" type="hidden" name="seller_message"
+                           value="{{ summary.seller_message }}">
+                    <button class="text-button" type="submit">Download assessment JSON</button>
+                </form>
+                <p class="form-help" id="copy-assessment-status" role="status"
+                   aria-live="polite"></p>
+            </details>
+        </section>
+
+        <div class="journey-actions decision-actions">
+            <a class="primary-button" href="{{ url_for('assessment_safety') }}">
+                Review payment and parcel checks
+            </a>
+            <a class="text-button" href="{{ url_for('report', form='1') }}">
+                Already purchased? Check your parcel
+            </a>
+            {% if session.get("account_signed_in") %}
+            <a class="text-button" href="{{ url_for('saved_assessments') }}">
+                View my saved assessments
+            </a>
+            {% endif %}
+            <a class="text-button" href="{{ url_for('home') }}">Start another check</a>
+        </div>
+    </main>
+    <footer>All findings are based on information you supplied and are not independent verification.</footer>
+    <script>
+        const assessmentMessage = document.getElementById("seller-message");
+        const exportMessage = document.getElementById("export-message");
+        const copyAssessmentButton = document.getElementById("copy-assessment-message");
+        const copyAssessmentStatus = document.getElementById("copy-assessment-status");
+
+        assessmentMessage.addEventListener("input", () => {
+            exportMessage.value = assessmentMessage.value;
+        });
+
+        copyAssessmentButton.addEventListener("click", async () => {
+            try {
+                await navigator.clipboard.writeText(assessmentMessage.value);
+                copyAssessmentStatus.textContent = "Message copied. Paste it into the retailer's seller-contact form.";
+            } catch (error) {
+                assessmentMessage.focus();
+                assessmentMessage.select();
+                copyAssessmentStatus.textContent = "Automatic copy was unavailable. Press Ctrl+C to copy the selected message.";
+            }
+        });
+    </script>
+</body>
+</html>

@@ -82,6 +82,400 @@ body {
     box-shadow: 0 16px 48px rgba(15, 23, 42, .2);
 }
 
+.assessment-progress {
+    margin: -4px auto 22px;
+    max-width: 420px;
+}
+
+.assessment-progress ol {
+    display: flex;
+    align-items: center;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.assessment-progress li {
+    position: relative;
+    display: flex;
+    flex: 1;
+    justify-content: center;
+    min-width: 24px;
+}
+
+.assessment-progress li:not(:last-child)::after {
+    position: absolute;
+    top: 10px;
+    left: calc(50% + 10px);
+    width: calc(100% - 20px);
+    height: 2px;
+    background: #D7DEE8;
+    content: "";
+}
+
+.assessment-progress li.complete:not(:last-child)::after {
+    background: var(--accent-highlight);
+}
+
+.assessment-progress li > a,
+.assessment-progress li > span {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    width: 22px;
+    height: 22px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: #E5EAF2;
+    text-decoration: none;
+}
+
+.assessment-progress-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #94A3B8;
+}
+
+.assessment-progress li.active > span {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.assessment-progress li.complete {
+    background: transparent;
+}
+
+.assessment-progress li.complete > a {
+    background: var(--accent);
+}
+
+.assessment-progress li.complete .assessment-progress-dot,
+.assessment-progress li.active .assessment-progress-dot {
+    background: #FFFFFF;
+}
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    clip-path: inset(50%);
+}
+
+.assessment-form {
+    margin-top: 16px;
+}
+
+.assessment-form > label {
+    display: block;
+    margin: 12px 0 6px;
+    font-weight: bold;
+}
+
+.assessment-form input[type="text"],
+.assessment-form input[type="url"],
+.assessment-form select,
+.assessment-form textarea {
+    width: 100%;
+    min-height: 46px;
+    margin-bottom: 10px;
+    padding: 10px 12px;
+    border: 1px solid #CBD5E1;
+    border-radius: 10px;
+    background: #FFFFFF;
+    color: inherit;
+    font: inherit;
+}
+
+.assessment-form textarea {
+    resize: vertical;
+}
+
+.assessment-choice {
+    margin: 14px 0;
+    padding: 12px;
+    border: 1px solid #E5EAF2;
+    border-radius: 12px;
+    background: #FFFFFF;
+}
+
+.assessment-choice legend {
+    padding: 0 4px;
+    font-weight: bold;
+}
+
+.assessment-choice label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 6px 12px 4px 0;
+}
+
+.decision-card {
+    margin-top: 16px;
+    padding: 18px;
+    border-left: 5px solid var(--accent);
+    border-radius: 14px;
+    background: #FFFFFF;
+}
+
+.decision-screen {
+    width: min(940px, 100%);
+}
+
+.decision-eyebrow {
+    margin-bottom: 6px;
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: bold;
+    letter-spacing: .12em;
+}
+
+.decision-screen h1 {
+    margin-top: 0;
+    margin-bottom: 8px;
+}
+
+.decision-intro {
+    margin-bottom: 20px;
+    color: #475569;
+}
+
+.decision-hero {
+    margin-top: 0;
+    padding: 24px;
+    border: 1px solid #E5EAF2;
+    border-left: 5px solid var(--accent);
+    box-shadow: 0 8px 24px rgba(15, 23, 42, .06);
+}
+
+.decision-hero h2 {
+    margin: 10px 0 8px;
+    font-size: clamp(22px, 4vw, 30px);
+}
+
+.risk-label {
+    display: inline-flex;
+    margin: 0;
+    padding: 6px 11px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: bold;
+}
+
+.risk-high {
+    background: #FEE2E2;
+    color: #991B1B;
+}
+
+.risk-check {
+    background: #FEF3C7;
+    color: #92400E;
+}
+
+.risk-low {
+    background: #DCFCE7;
+    color: #166534;
+}
+
+.decision-reason {
+    max-width: 68ch;
+    color: #475569;
+    line-height: 1.55;
+}
+
+.decision-product {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 28px;
+    margin: 18px 0 10px;
+}
+
+.decision-product span {
+    display: grid;
+    gap: 4px;
+    overflow-wrap: anywhere;
+}
+
+.decision-product strong {
+    color: #64748B;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+}
+
+.listing-link {
+    display: inline-block;
+    margin: 4px 0 12px;
+    color: var(--accent);
+    font-weight: bold;
+}
+
+.decision-hero .notice {
+    margin: 14px 0 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #F8FAFC;
+    color: #475569;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.signal-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 16px;
+}
+
+.signal-card {
+    display: grid;
+    min-height: 124px;
+    align-content: center;
+    justify-items: center;
+    gap: 4px;
+    padding: 14px;
+    border: 1px solid #E5EAF2;
+    border-radius: 14px;
+    background: #FFFFFF;
+    text-align: center;
+}
+
+.signal-count {
+    font-size: 30px;
+    font-weight: bold;
+    line-height: 1.1;
+}
+
+.signal-label {
+    font-weight: bold;
+}
+
+.signal-caption {
+    color: #64748B;
+    font-size: 12px;
+}
+
+.signal-positive .signal-count {
+    color: #166534;
+}
+
+.signal-warning .signal-count {
+    color: #B45309;
+}
+
+.signal-missing .signal-count {
+    color: #475569;
+}
+
+.signal-disclaimer {
+    margin: 8px 0 16px;
+    text-align: right;
+}
+
+.decision-details,
+.decision-questions,
+.message-card {
+    padding: 20px;
+    border: 1px solid #E5EAF2;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, .04);
+}
+
+.decision-details h2,
+.decision-questions h2,
+.message-card h2 {
+    margin-bottom: 14px;
+}
+
+.review-item {
+    border-top: 1px solid #E5EAF2;
+}
+
+.review-item summary {
+    display: flex;
+    min-height: 54px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+    font-weight: bold;
+    list-style-position: inside;
+}
+
+.review-count {
+    display: inline-grid;
+    min-width: 28px;
+    height: 28px;
+    place-items: center;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 13px;
+}
+
+.review-item ul,
+.review-item p {
+    margin: 0 0 16px;
+    padding-left: 28px;
+    line-height: 1.55;
+}
+
+.source-note {
+    margin: 14px 0 0;
+    color: #64748B;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.decision-questions ul {
+    margin-bottom: 0;
+    line-height: 1.6;
+}
+
+.decision-message-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.decision-message-actions .primary-button,
+.decision-message-actions .secondary-button {
+    width: 100%;
+}
+
+.export-form {
+    margin-top: 8px;
+}
+
+.export-form .text-button {
+    width: auto;
+    padding-left: 0;
+}
+
+.decision-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+}
+
+.comparison-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.saved-select {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    font-weight: bold;
+}
+
 h1,
 h2,
 h3,
@@ -329,6 +723,24 @@ textarea {
     margin-top: 8px;
 }
 
+.account-help {
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--accent-soft);
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.resend-form {
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid #E5EAF2;
+}
+
+.resend-form .secondary-button {
+    width: 100%;
+}
+
 .account-switch {
     margin-top: 18px;
 }
@@ -345,6 +757,10 @@ textarea {
     justify-content: flex-end;
     gap: 10px;
     font-size: 14px;
+}
+
+.account-nav a {
+    white-space: nowrap;
 }
 
 .account-nav form {
@@ -600,9 +1016,34 @@ footer {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
+    .comparison-grid {
+        grid-template-columns: 1fr;
+    }
+
     .screen {
         margin: 16px 0;
         padding: 18px;
+    }
+
+    .signal-summary,
+    .decision-message-actions,
+    .decision-actions {
+        grid-template-columns: 1fr;
+    }
+
+    .signal-card {
+        min-height: 96px;
+    }
+
+    .decision-hero,
+    .decision-details,
+    .decision-questions,
+    .message-card {
+        padding: 16px;
+    }
+
+    .signal-disclaimer {
+        text-align: left;
     }
 
     .amazon-search-promo {

@@ -19,10 +19,19 @@
         <p class="message" role="status">{{ message }}</p>
         {% endif %}
 
+        {% if mode == "login" %}
+        <p class="account-help">
+            Haven't received a confirmation email? Enter the same email below
+            and use the resend option. Supabase's default email service is
+            limited and may only deliver to project team members.
+        </p>
+        {% endif %}
+
         <form class="account-form" action="{{ url_for(mode) }}" method="post">
             <input type="hidden" name="next" value="{{ next_url }}">
             <label for="email">Email</label>
-            <input id="email" name="email" type="email" autocomplete="email" required>
+            <input id="email" name="email" type="email" autocomplete="email"
+                   value="{{ email_value }}" required>
 
             <label for="password">Password</label>
             <input id="password" name="password" type="password"
@@ -46,6 +55,16 @@
             <a href="{{ url_for('login', next=next_url) }}">Sign in</a>
         </p>
         {% else %}
+        <form class="account-form resend-form"
+              action="{{ url_for('resend_confirmation') }}" method="post">
+            <input type="hidden" name="next" value="{{ next_url }}">
+            <label for="resend-email">Email for confirmation resend</label>
+            <input id="resend-email" name="email" type="email"
+                   autocomplete="email" value="{{ email_value }}" required>
+            <button class="secondary-button" type="submit">
+                Resend confirmation email
+            </button>
+        </form>
         <p class="account-switch">
             New to AsliCheck?
             <a href="{{ url_for('register', next=next_url) }}">Create an account</a>

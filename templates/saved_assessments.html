@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Saved assessments | AsliCheck</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="proof-page">
+    <header class="site-header">
+        <a class="brand" href="{{ url_for('home') }}">AsliCheck</a>
+        {% include "_account_nav.html" %}
+    </header>
+    <main class="screen">
+        <h1>Saved assessments</h1>
+        <p>These are private to your account. Choose exactly two to compare.</p>
+        {% if message %}<p class="message" role="status">{{ message }}</p>{% endif %}
+        {% if assessments %}
+        <form id="compare-form" action="{{ url_for('compare_assessments') }}"
+              method="post"></form>
+        <div class="saved-list">
+            {% for item in assessments %}
+            <article class="result-card saved-assessment">
+                <label class="saved-select">
+                    <input type="checkbox" name="assessment_ids" value="{{ item.id }}"
+                           form="compare-form">
+                    Compare this assessment
+                </label>
+                <h2>{{ item.product_name or "Product details not entered" }}</h2>
+                {% if item.product_url %}
+                <p><a href="{{ item.product_url }}" target="_blank"
+                      rel="noopener noreferrer">Open saved listing</a></p>
+                {% endif %}
+                <p><strong>Recommendation:</strong> {{ item.recommendation }}</p>
+                <p><strong>Risk notes:</strong>
+                   {{ item.assessment.assessment.warning_signs|length }} warning(s),
+                   {{ item.assessment.assessment.missing_information|length }}
+                   unanswered item(s)</p>
+                <p class="form-help">Saved {{ item.created_at }}</p>
+                <form action="{{ url_for('delete_assessment') }}" method="post">
+                    <input type="hidden" name="assessment_id" value="{{ item.id }}">
+                    <button class="text-button" type="submit">Remove from shortlist</button>
+                </form>
+            </article>
+            {% endfor %}
+        </div>
+        <div class="journey-actions">
+            <button class="primary-button" type="submit" form="compare-form">
+                Compare selected (choose exactly 2)
+            </button>
+            <a class="text-button" href="{{ url_for('home') }}">Back to product check</a>
+        </div>
+        {% else %}
+        <section class="result-card">
+            <p>No saved assessments yet.</p>
+            <a class="primary-button" href="{{ url_for('home') }}">Start a product check</a>
+        </section>
+        {% endif %}
+    </main>
+    <footer>Saved assessment data is stored in your Supabase account.</footer>
+</body>
+</html>

@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 from flask import Flask
 from flask import g
 from flask import render_template
+from flask import Response
 from flask import request
 from flask import session
 from flask import redirect
@@ -21,29 +22,29 @@ from flask import url_for
 from werkzeug.utils import secure_filename
 
 import data
+from assessment import build_assessment_summary
+from assessment import parse_price
 
 
-# Keep the buyer's editable note available to the seller view.
-DEFAULT_BUYER_NOTE = (
-    "Hello! Before I pay, could you share your invoice, a photo of the "
-    "batch code, and a photo of the pack you will send? Thank you."
-)
 OCR_SPACE_ENDPOINT = "https://api.ocr.space/parse/image"
 AMAZON_RAPIDAPI_HOST = "scout-amazon-data.p.rapidapi.com"
 SUPABASE_BUCKET = "aslicheck-private"
 MAX_UPLOAD_SIZE = 4 * 1024 * 1024
 MAX_REQUEST_SIZE = MAX_UPLOAD_SIZE + 64 * 1024
-SELLER_PROOF_FIELDS = {
-    "Invoice": ("invoice", {".pdf", ".jpg", ".jpeg", ".png"}),
-    "Batch code photo": ("batch_code_photo", {".jpg", ".jpeg", ".png"}),
-    "Pack photo": ("pack_photo", {".jpg", ".jpeg", ".png"}),
-}
 
 
 class SupabaseError(Exception):
-    def __init__(self, message, status_code=None):
+    def __init__(
+        self,
+        message,
+        status_code=None,
+        error_code=None,
+        response_message=None,
+    ):
         super().__init__(message)
         self.status_code = status_code
+        self.error_code = error_code
+        self.response_message = response_message
 
 
 # Create the app and use the secret key from the environment.
@@ -67,19 +68,23 @@ def supabase_request(
     extra_headers=None,
 ):
     project_url = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
-    anon_key = os.environ.get("SUPABASE_ANON_KEY", "").strip()
-    if project_url == "" or anon_key == "":
+    api_key = os.environ.get("SUPABASE_PUBLISHABLE_KEY", "").strip()
+    if api_key == "":
+        api_key = os.environ.get("SUPABASE_ANON_KEY", "").strip()
+    if project_url == "" or api_key == "":
         raise SupabaseError(
-            "Supabase is not configured. Set SUPABASE_URL and SUPABASE_ANON_KEY."
+            "Supabase is not configured. Set SUPABASE_URL and "
+            "SUPABASE_PUBLISHABLE_KEY."
         )
 
     if body is None and payload is not None:
         body = json.dumps(payload).encode("utf-8")
 
-    request_headers = {
-        "apikey": anon_key,
-        "Authorization": "Bearer " + (access_token or anon_key),
-    }
+    request_headers = {"apikey": api_key}
+    if access_token:
+        request_headers["Authorization"] = "Bearer " + access_token
+    elif not os.environ.get("SUPABASE_PUBLISHABLE_KEY", "").strip():
+        request_headers["Authorization"] = "Bearer " + api_key
     if body is not None and content_type is not None:
         request_headers["Content-Type"] = content_type
     if extra_headers is not None:
@@ -95,9 +100,30 @@ def supabase_request(
         with urllib.request.urlopen(api_request, timeout=30) as response:
             response_text = response.read().decode("utf-8")
     except urllib.error.HTTPError as error:
+        error_code = None
+        response_message = None
+        try:
+            error_data = json.loads(error.read().decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            error_data = None
+        if isinstance(error_data, dict):
+            response_code = error_data.get(
+                "code",
+                error_data.get("error_code", error_data.get("error")),
+            )
+            if isinstance(response_code, str):
+                error_code = response_code
+            response_detail = error_data.get(
+                "message",
+                error_data.get("msg", error_data.get("error_description")),
+            )
+            if isinstance(response_detail, str):
+                response_message = response_detail[:300]
         raise SupabaseError(
             "Supabase request failed (HTTP " + str(error.code) + ").",
             error.code,
+            error_code,
+            response_message,
         ) from error
     except (urllib.error.URLError, TimeoutError) as error:
         raise SupabaseError("Supabase could not be reached.") from error
@@ -587,11 +613,6 @@ def read_photo_text(photo_bytes, file_name):
 # Return a clear message when the uploaded photo exceeds the size limit.
 @app.errorhandler(413)
 def upload_too_large(error):
-    if request.path == "/send-reply":
-        session["seller_upload_message"] = (
-            "The proof uploads must be 4 MB or smaller in total."
-        )
-        return redirect(url_for("seller"))
     if request.path == "/submit-report":
         session["report_form_message"] = (
             "The evidence uploads must be 4 MB or smaller in total."
@@ -682,6 +703,8 @@ def home():
         amazon_search_query=amazon_search_query,
         amazon_search_result=amazon_search_result,
         amazon_search_message=amazon_search_message,
+        active_step=1,
+        assessment_steps=ASSESSMENT_STEPS,
     )
 
 
@@ -689,9 +712,11 @@ def home():
 def register():
     message = session.pop("auth_message", "")
     next_url = safe_next_url(request.values.get("next", ""))
+    email_value = request.values.get("email", "").strip()
 
     if request.method == "POST":
         email = request.form.get("email", "").strip()
+        email_value = email
         password = request.form.get("password", "")
         confirm_password = request.form.get("confirm_password", "")
 
@@ -709,7 +734,7 @@ def register():
                     payload={"email": email, "password": password},
                 )
             except SupabaseError as error:
-                message = str(error)
+                message = error.response_message or str(error)
             else:
                 if isinstance(token_data, dict) and token_data.get("access_token"):
                     response = redirect(next_url)
@@ -725,6 +750,7 @@ def register():
         mode="register",
         message=message,
         next_url=next_url,
+        email_value=email_value,
     )
 
 
@@ -732,9 +758,11 @@ def register():
 def login():
     message = session.pop("auth_message", "")
     next_url = safe_next_url(request.values.get("next", ""))
+    email_value = request.values.get("email", "").strip()
 
     if request.method == "POST":
         email = request.form.get("email", "").strip()
+        email_value = email
         password = request.form.get("password", "")
         if email == "" or password == "":
             message = "Enter your email and password."
@@ -746,8 +774,40 @@ def login():
                     payload={"email": email, "password": password},
                 )
             except SupabaseError as error:
-                if error.status_code in (400, 401):
-                    message = "Email or password was not accepted."
+                error_code = (error.error_code or "").casefold()
+                response_message = (error.response_message or "").strip()
+                normalized_message = response_message.casefold()
+                if (
+                    error_code == "email_not_confirmed"
+                    or "email not confirmed" in normalized_message
+                ):
+                    message = (
+                        "Confirm your email using the Supabase confirmation "
+                        "message, then try signing in again. Check your spam "
+                        "folder if you cannot find it."
+                    )
+                elif error_code in ("invalid_credentials", "invalid_grant") or (
+                    "invalid login credentials" in normalized_message
+                ):
+                    message = (
+                        "Email or password was not accepted. Check both and "
+                        "make sure the account belongs to this Supabase project."
+                    )
+                elif "invalid api key" in normalized_message:
+                    message = (
+                        "Supabase rejected the API key. Check that "
+                        "SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY belong to "
+                        "the same project."
+                    )
+                elif response_message:
+                    message = "Supabase sign-in failed: " + response_message
+                elif error.status_code in (400, 401):
+                    message = (
+                        "Supabase rejected the sign-in request (HTTP "
+                        + str(error.status_code)
+                        + "). Check the account, email confirmation, and "
+                        "project configuration."
+                    )
                 else:
                     message = str(error)
             else:
@@ -767,6 +827,51 @@ def login():
         mode="login",
         message=message,
         next_url=next_url,
+        email_value=email_value,
+    )
+
+
+@app.route("/resend-confirmation", methods=["POST"])
+def resend_confirmation():
+    email = request.form.get("email", "").strip()
+    next_url = safe_next_url(request.form.get("next", ""))
+
+    if "@" not in email or " " in email:
+        message = "Enter the email address you used to create your account."
+    else:
+        try:
+            supabase_request(
+                "auth/v1/resend",
+                method="POST",
+                payload={"type": "signup", "email": email},
+            )
+        except SupabaseError as error:
+            if error.status_code == 429:
+                message = (
+                    "Supabase is limiting confirmation emails. Wait before "
+                    "trying again, or configure a custom SMTP provider."
+                )
+            elif error.response_message:
+                message = (
+                    "Supabase could not resend the confirmation: "
+                    + error.response_message
+                )
+            else:
+                message = str(error)
+        else:
+            message = (
+                "If this address has a pending signup, Supabase has accepted "
+                "a request to resend its confirmation email. Check your "
+                "inbox and spam folder. If it still does not arrive, see the "
+                "email-delivery setup note below."
+            )
+
+    return render_template(
+        "account.html",
+        mode="login",
+        message=message,
+        next_url=next_url,
+        email_value=email,
     )
 
 
@@ -817,30 +922,46 @@ def amazon_product_search():
 # Check uploaded photo text without saving the image.
 @app.route("/read-photo", methods=["POST"])
 def read_uploaded_photo():
-    photo = request.files.get("photo")
-    if photo is None:
+    photos = request.files.getlist("photos")
+    if not photos:
+        photo = request.files.get("photo")
+        if photo is not None:
+            photos = [photo]
+    photos = [photo for photo in photos if photo.filename != ""]
+    if not photos:
         session["ocr_message"] = "Choose a photo first."
         return redirect(url_for("home"))
 
-    if photo.filename == "":
-        session["ocr_message"] = "Choose a photo first."
+    if len(photos) > 5:
+        session["ocr_message"] = "Upload no more than 5 images at a time."
         return redirect(url_for("home"))
 
-    validated_photo, upload_error = validate_upload(
-        photo,
-        {".jpg", ".jpeg", ".png"},
-        "Photo",
-    )
-    if upload_error != "":
-        session["ocr_message"] = upload_error
-        return redirect(url_for("home"))
+    recognized_text = []
+    ocr_errors = []
+    for photo in photos:
+        validated_photo, upload_error = validate_upload(
+            photo,
+            {".jpg", ".jpeg", ".png"},
+            photo.filename or "Photo",
+        )
+        if upload_error:
+            session["ocr_text"] = ""
+            session["ocr_message"] = upload_error
+            return redirect(url_for("home"))
 
-    ocr_text, ocr_message = read_photo_text(
-        validated_photo["contents"],
-        validated_photo["file_name"],
-    )
-    session["ocr_text"] = ocr_text
-    session["ocr_message"] = ocr_message
+        ocr_text, ocr_message = read_photo_text(
+            validated_photo["contents"],
+            validated_photo["file_name"],
+        )
+        if ocr_text:
+            recognized_text.append(
+                validated_photo["file_name"] + ":\n" + ocr_text
+            )
+        if ocr_message:
+            ocr_errors.append(validated_photo["file_name"] + ": " + ocr_message)
+
+    session["ocr_text"] = "\n\n".join(recognized_text)[:8000]
+    session["ocr_message"] = " ".join(ocr_errors)
     return redirect(url_for("home"))
 
 
@@ -872,8 +993,7 @@ def check_link():
     session["unknown_answers"] = {}
     session["unknown_product_name"] = ""
     session["unknown_product_price"] = ""
-    session["proof_items"] = []
-    session["proof_status"] = "Proof not requested"
+    session.pop("purchase_assessment", None)
 
     link_text = ""
     if request.method == "POST":
@@ -941,154 +1061,487 @@ def check_unknown():
     return redirect(url_for("home"))
 
 
-# Show the buyer's proof request form.
-@app.route("/ask-seller")
-@login_required
-def ask_seller():
-    buyer_note = session.get("buyer_note", DEFAULT_BUYER_NOTE)
-    return render_template("ask_proof.html", buyer_note=buyer_note)
-
-
-# Save the note and show the seller view.
-@app.route("/send-request", methods=["POST"])
-@login_required
-def send_request():
-    buyer_note = request.form.get("buyer_note", "").strip()
-    session["buyer_note"] = buyer_note
-    session["proof_items"] = []
-    session["proof_status"] = "Waiting for the seller's reply"
-    return redirect(url_for("seller"))
-
-
-# Show the seller page with the buyer's note.
-@app.route("/seller")
-@login_required
-def seller():
-    buyer_note = session.get("buyer_note", DEFAULT_BUYER_NOTE)
-    upload_message = session.pop("seller_upload_message", "")
-    return render_template(
-        "seller.html",
-        buyer_note=buyer_note,
-        upload_message=upload_message,
-    )
-
-
-# Validate and save the seller's selected proof files privately.
-@app.route("/send-reply", methods=["POST"])
-@login_required
-def send_reply():
-    selected_items = request.form.getlist("proof_items")
-    selected_set = set(selected_items)
-    if any(item not in SELLER_PROOF_FIELDS for item in selected_set):
-        session["seller_upload_message"] = "Choose a valid proof option."
-        return redirect(url_for("seller"))
-
-    uploads = []
-    upload_errors = []
-    for item, (field_name, allowed_extensions) in SELLER_PROOF_FIELDS.items():
-        upload = request.files.get(field_name)
-        has_file = upload is not None and upload.filename != ""
-        if item in selected_set and not has_file:
-            upload_errors.append("Choose a file for " + item + ".")
-        elif item not in selected_set and has_file:
-            upload_errors.append("Select " + item + " before attaching its file.")
-        elif item in selected_set:
-            validated_upload, upload_error = validate_upload(
-                upload,
-                allowed_extensions,
-                item,
-            )
-            if upload_error != "":
-                upload_errors.append(upload_error)
-            else:
-                uploads.append((item, validated_upload))
-
-    if len(selected_set) == 0:
-        upload_errors.append("Select at least one proof item and attach its file.")
-    if upload_errors:
-        session["seller_upload_message"] = " ".join(upload_errors)
-        return redirect(url_for("seller"))
-
-    request_id = uuid.uuid4().hex
-    stored_uploads = []
-    try:
-        for item, upload in uploads:
-            stored_file = upload_private_file(
-                upload,
-                g.current_user["id"],
-                request_id,
-                g.access_token,
-            )
-            stored_file["item_name"] = item
-            stored_uploads.append(stored_file)
-
-        proof_rows = []
-        for stored_file in stored_uploads:
-            proof_rows.append(
-                {
-                    "user_id": g.current_user["id"],
-                    "request_id": request_id,
-                    "item_name": stored_file["item_name"],
-                    "file_name": stored_file["file_name"],
-                    "object_path": stored_file["object_path"],
-                }
-            )
-        insert_private_rows("aslicheck_proofs", proof_rows, g.access_token)
-    except SupabaseError as error:
-        delete_private_uploads(
-            [item["object_path"] for item in stored_uploads],
-            g.access_token,
-        )
-        session["seller_upload_message"] = str(error)
-        return redirect(url_for("seller"))
-
-    proof_items = []
-    for stored_file in stored_uploads:
-        proof_items.append(stored_file["item_name"])
-
-    session["proof_items"] = proof_items
-    session["proof_status"] = (
-        str(len(proof_items))
-        + " proof item(s) uploaded and saved to private storage. "
-        "Authenticity is not independently verified."
-    )
-
-    return redirect(url_for("proof"))
-
-
-# Clear all choices and show the no-reply state.
-@app.route("/no-reply", methods=["POST"])
-@login_required
-def no_reply():
-    session["proof_items"] = []
-    session["proof_status"] = (
-        "No reply yet (0). A non-response alone does not establish a problem."
-    )
-    return redirect(url_for("proof"))
-
-
-# Show the proof status when the buyer cannot contact the seller.
-@app.route("/cannot-contact", methods=["POST"])
-@login_required
-def cannot_contact():
-    session["proof_items"] = []
-    session["proof_status"] = "Proof not requested"
-    return redirect(url_for("proof"))
-
-
-# Show the current proof status and submitted items.
+# Explain that seller contact and replies happen outside AsliCheck.
 @app.route("/proof")
-@login_required
 def proof():
-    proof_status = session.get("proof_status", "Proof not requested")
-    proof_items = session.get("proof_items", [])
-    warning = "A match is not a guarantee."
-    return render_template(
-        "proof.html",
-        proof_status=proof_status,
-        proof_items=proof_items,
-        warning=warning,
+    return render_template("proof.html")
+
+
+ASSESSMENT_STEPS = [
+    ("home", "Product"),
+    ("assessment_seller", "Seller"),
+    ("assessment_product", "Product & price"),
+    ("assessment_safety", "Payment & parcel"),
+    ("assessment_decision", "Decision"),
+]
+ASSESSMENT_STATUSES = {"yes", "no", "not_sure"}
+COMMUNICATION_FLAG_VALUES = {
+    "pressure",
+    "off_platform",
+    "contradictions",
+    "guarantees",
+}
+
+
+def get_purchase_assessment():
+    assessment = session.get("purchase_assessment")
+    if isinstance(assessment, dict):
+        return assessment
+
+    listing = session.get("checked_listing")
+    if not isinstance(listing, dict):
+        listing = {}
+
+    product_name = listing.get(
+        "product_name",
+        session.get("unknown_product_name", ""),
     )
+    product_price = listing.get(
+        "price",
+        session.get("unknown_product_price", ""),
+    )
+    assessment = {
+        "product": {
+            "name": str(product_name or ""),
+            "url": session.get("checked_link", ""),
+            "current_price": str(product_price or ""),
+            "usual_price": str(listing.get("usual_price") or ""),
+            "currency": listing.get("price_currency", "INR"),
+            "source_note": (
+                "Fictional sample data"
+                if listing.get("simulated_label")
+                else (
+                    "Amazon product-data API"
+                    if listing.get("source") == "amazon_api"
+                    else "Manual entry or unknown source"
+                )
+            ),
+        },
+        "seller": {
+            "name": str(listing.get("seller_name") or ""),
+            "profile_url": "",
+            "identity_clear": "not_sure",
+            "business_details": "not_sure",
+            "contact_visible": "not_sure",
+            "invoice_available": "not_sure",
+            "authenticity_evidence": "not_sure",
+            "communication_flags": [],
+        },
+        "product_checks": {
+            "specifications_complete": "not_sure",
+            "images_consistent": "not_sure",
+            "description_specific": "not_sure",
+        },
+        "purchase": {
+            "payment_method": "not_sure",
+            "payment_protected": "not_sure",
+            "advance_payment": "not_sure",
+            "cod_available": "not_sure",
+            "delivery_charges_clear": "not_sure",
+            "tracking_available": "not_sure",
+            "inspect_before_acceptance": "not_sure",
+            "returns_clear": "not_sure",
+        },
+    }
+    session["purchase_assessment"] = assessment
+    return assessment
+
+
+def render_assessment_step(template_name, active_step, **context):
+    context["active_step"] = active_step
+    context["assessment_steps"] = ASSESSMENT_STEPS
+    return render_template(template_name, **context)
+
+
+def form_status(form, field_name):
+    value = form.get(field_name, "not_sure")
+    if value not in ASSESSMENT_STATUSES:
+        return "not_sure"
+    return value
+
+
+@app.route("/assessment/seller", methods=["GET", "POST"])
+def assessment_seller():
+    assessment = get_purchase_assessment()
+    seller = assessment["seller"]
+    message = ""
+    if request.method == "POST":
+        seller_name = request.form.get("seller_name", "").strip()
+        profile_url = request.form.get("profile_url", "").strip()
+        if len(seller_name) > 160:
+            message = "Seller or business name must be 160 characters or fewer."
+        elif len(profile_url) > 500:
+            message = "Seller profile link must be 500 characters or fewer."
+        elif profile_url and not is_valid_link(profile_url):
+            message = "Enter a valid seller profile link, or leave it blank."
+        else:
+            seller = {
+                "name": seller_name,
+                "profile_url": add_scheme(profile_url) if profile_url else "",
+                "identity_clear": form_status(request.form, "identity_clear"),
+                "business_details": form_status(request.form, "business_details"),
+                "contact_visible": form_status(request.form, "contact_visible"),
+                "invoice_available": form_status(request.form, "invoice_available"),
+                "authenticity_evidence": form_status(
+                    request.form,
+                    "authenticity_evidence",
+                ),
+                "communication_flags": [
+                    flag
+                    for flag in request.form.getlist("communication_flags")
+                    if flag in COMMUNICATION_FLAG_VALUES
+                ],
+            }
+            assessment["seller"] = seller
+            session["purchase_assessment"] = assessment
+            return redirect(url_for("assessment_product"))
+        seller = {
+            "name": seller_name,
+            "profile_url": profile_url,
+            "identity_clear": form_status(request.form, "identity_clear"),
+            "business_details": form_status(request.form, "business_details"),
+            "contact_visible": form_status(request.form, "contact_visible"),
+            "invoice_available": form_status(request.form, "invoice_available"),
+            "authenticity_evidence": form_status(
+                request.form,
+                "authenticity_evidence",
+            ),
+            "communication_flags": request.form.getlist("communication_flags"),
+        }
+
+    return render_assessment_step(
+        "assessment_seller.html",
+        2,
+        seller=seller,
+        message=message,
+    )
+
+
+@app.route("/assessment/product", methods=["GET", "POST"])
+def assessment_product():
+    assessment = get_purchase_assessment()
+    product = assessment["product"]
+    product_checks = assessment["product_checks"]
+    message = ""
+    if request.method == "POST":
+        name = request.form.get("product_name", "").strip()
+        current_price = request.form.get("current_price", "").strip()
+        usual_price = request.form.get("usual_price", "").strip()
+        if len(name) > 200:
+            message = "Product name must be 200 characters or fewer."
+        elif len(current_price) > 40 or len(usual_price) > 40:
+            message = "Price entries must be 40 characters or fewer."
+        elif current_price and parse_price(current_price) is None:
+            message = "Enter a numeric current price, or leave it blank."
+        elif usual_price and parse_price(usual_price) is None:
+            message = "Enter a numeric usual price, or leave it blank."
+        else:
+            assessment["product"] = {
+                "name": name,
+                "url": product.get("url", ""),
+                "current_price": current_price,
+                "usual_price": usual_price,
+                "currency": request.form.get("currency", "INR")[:8],
+                "source_note": product.get("source_note", "Manual entry"),
+            }
+            assessment["product_checks"] = {
+                "specifications_complete": form_status(
+                    request.form,
+                    "specifications_complete",
+                ),
+                "images_consistent": form_status(
+                    request.form,
+                    "images_consistent",
+                ),
+                "description_specific": form_status(
+                    request.form,
+                    "description_specific",
+                ),
+            }
+            session["purchase_assessment"] = assessment
+            return redirect(url_for("assessment_safety"))
+
+        product = {
+            "name": name,
+            "url": product.get("url", ""),
+            "current_price": current_price,
+            "usual_price": usual_price,
+            "currency": request.form.get("currency", "INR")[:8],
+            "source_note": product.get("source_note", "Manual entry"),
+        }
+        product_checks = {
+            "specifications_complete": form_status(
+                request.form,
+                "specifications_complete",
+            ),
+            "images_consistent": form_status(request.form, "images_consistent"),
+            "description_specific": form_status(
+                request.form,
+                "description_specific",
+            ),
+        }
+
+    return render_assessment_step(
+        "assessment_product.html",
+        3,
+        product=product,
+        product_checks=product_checks,
+        message=message,
+    )
+
+
+@app.route("/assessment/safety", methods=["GET", "POST"])
+def assessment_safety():
+    assessment = get_purchase_assessment()
+    purchase = assessment["purchase"]
+    if request.method == "POST":
+        payment_methods = {
+            "retailer_checkout",
+            "credit_or_debit_card",
+            "digital_wallet",
+            "bank_transfer",
+            "cash_on_delivery",
+            "not_sure",
+        }
+        payment_method = request.form.get("payment_method", "not_sure")
+        if payment_method not in payment_methods:
+            payment_method = "not_sure"
+        assessment["purchase"] = {
+            "payment_method": payment_method,
+            "payment_protected": form_status(request.form, "payment_protected"),
+            "advance_payment": form_status(request.form, "advance_payment"),
+            "cod_available": form_status(request.form, "cod_available"),
+            "delivery_charges_clear": form_status(
+                request.form,
+                "delivery_charges_clear",
+            ),
+            "tracking_available": form_status(
+                request.form,
+                "tracking_available",
+            ),
+            "inspect_before_acceptance": form_status(
+                request.form,
+                "inspect_before_acceptance",
+            ),
+            "returns_clear": form_status(request.form, "returns_clear"),
+        }
+        session["purchase_assessment"] = assessment
+        return redirect(url_for("assessment_decision"))
+
+    return render_assessment_step(
+        "assessment_safety.html",
+        4,
+        purchase=purchase,
+    )
+
+
+@app.route("/assessment/decision")
+def assessment_decision():
+    assessment = get_purchase_assessment()
+    summary = build_assessment_summary(assessment)
+    saved_message = session.pop("assessment_saved_message", "")
+    return render_assessment_step(
+        "assessment_decision.html",
+        5,
+        assessment=assessment,
+        summary=summary,
+        saved_message=saved_message,
+        save_prompt=request.args.get("save_prompt") == "1",
+    )
+
+
+@app.route("/assessment/export", methods=["POST"])
+def export_assessment():
+    assessment = get_purchase_assessment()
+    summary = build_assessment_summary(assessment)
+    custom_message = request.form.get("seller_message")
+    if custom_message is not None and len(custom_message) > 2000:
+        return Response(
+            "The seller message must be 2,000 characters or fewer.",
+            status=400,
+            mimetype="text/plain",
+        )
+    if custom_message is not None:
+        custom_message = custom_message.strip()
+        summary["seller_message"] = custom_message
+    export_data = {
+        "product": assessment["product"],
+        "seller_checks": assessment["seller"],
+        "product_checks": assessment["product_checks"],
+        "payment_and_delivery_checks": assessment["purchase"],
+        "assessment": summary,
+        "notice": (
+            "This assessment reflects user-provided information and is not "
+            "independent verification."
+        ),
+    }
+    response = Response(
+        json.dumps(export_data, indent=2, ensure_ascii=True),
+        mimetype="application/json",
+    )
+    response.headers["Content-Disposition"] = (
+        "attachment; filename=aslicheck-assessment.json"
+    )
+    return response
+
+
+@app.route("/assessment/save", methods=["GET", "POST"])
+@login_required
+def save_assessment():
+    if request.method == "GET":
+        return redirect(url_for("assessment_decision", save_prompt="1"))
+
+    assessment = get_purchase_assessment()
+    summary = build_assessment_summary(assessment)
+    custom_message = request.form.get("seller_message")
+    if custom_message is not None and len(custom_message) > 2000:
+        session["assessment_saved_message"] = (
+            "The seller message must be 2,000 characters or fewer."
+        )
+        return redirect(url_for("assessment_decision"))
+    if custom_message is not None:
+        custom_message = custom_message.strip()
+        summary["seller_message"] = custom_message
+    saved_assessment = {
+        "product": assessment["product"],
+        "seller_checks": assessment["seller"],
+        "product_checks": assessment["product_checks"],
+        "payment_and_delivery_checks": assessment["purchase"],
+        "assessment": summary,
+    }
+    try:
+        supabase_request(
+            "rest/v1/aslicheck_assessments",
+            method="POST",
+            payload=[
+                {
+                    "id": str(uuid.uuid4()),
+                    "user_id": g.current_user["id"],
+                    "product_name": assessment["product"].get("name", ""),
+                    "product_url": assessment["product"].get("url", ""),
+                    "recommendation": summary["recommendation"],
+                    "assessment": saved_assessment,
+                }
+            ],
+            access_token=g.access_token,
+            extra_headers={"Prefer": "return=minimal"},
+        )
+    except SupabaseError as error:
+        if error.status_code == 404:
+            session["assessment_saved_message"] = (
+                "The saved-assessment table is not set up. Run "
+                "supabase_migration_assessments.sql in the Supabase SQL Editor."
+            )
+        else:
+            session["assessment_saved_message"] = str(error)
+    else:
+        session["assessment_saved_message"] = (
+            "Assessment saved privately to your shortlist."
+        )
+    return redirect(url_for("assessment_decision"))
+
+
+@app.route("/assessments")
+@login_required
+def saved_assessments():
+    query = urlencode(
+        {
+            "select": "id,product_name,product_url,recommendation,assessment,created_at",
+            "user_id": "eq." + g.current_user["id"],
+            "order": "created_at.desc",
+        }
+    )
+    message = session.pop("assessments_message", "")
+    try:
+        assessments = supabase_request(
+            "rest/v1/aslicheck_assessments?" + query,
+            access_token=g.access_token,
+        )
+    except SupabaseError as error:
+        assessments = []
+        if error.status_code == 404:
+            message = (
+                "The saved-assessment table is not set up. Run "
+                "supabase_migration_assessments.sql in the Supabase SQL Editor."
+            )
+        else:
+            message = str(error)
+    if not isinstance(assessments, list):
+        assessments = []
+    return render_template(
+        "saved_assessments.html",
+        assessments=assessments,
+        message=message,
+    )
+
+
+@app.route("/assessments/compare", methods=["POST"])
+@login_required
+def compare_assessments():
+    selected_ids = request.form.getlist("assessment_ids")
+    normalized_ids = []
+    try:
+        for selected_id in selected_ids:
+            normalized_ids.append(str(uuid.UUID(selected_id)))
+    except (ValueError, AttributeError):
+        session["assessments_message"] = "Select two valid saved assessments."
+        return redirect(url_for("saved_assessments"))
+    if len(set(normalized_ids)) != 2:
+        session["assessments_message"] = (
+            "Select exactly two different assessments to compare."
+        )
+        return redirect(url_for("saved_assessments"))
+
+    query = urlencode(
+        {
+            "select": "id,product_name,product_url,recommendation,assessment,created_at",
+            "user_id": "eq." + g.current_user["id"],
+            "id": "in.(" + ",".join(normalized_ids) + ")",
+            "order": "created_at.desc",
+        }
+    )
+    try:
+        assessments = supabase_request(
+            "rest/v1/aslicheck_assessments?" + query,
+            access_token=g.access_token,
+        )
+    except SupabaseError as error:
+        session["assessments_message"] = str(error)
+        return redirect(url_for("saved_assessments"))
+    if not isinstance(assessments, list) or len(assessments) != 2:
+        session["assessments_message"] = (
+            "Both saved assessments must belong to your account."
+        )
+        return redirect(url_for("saved_assessments"))
+    return render_template("compare_assessments.html", assessments=assessments)
+
+
+@app.route("/assessments/delete", methods=["POST"])
+@login_required
+def delete_assessment():
+    try:
+        assessment_id = str(uuid.UUID(request.form.get("assessment_id", "")))
+    except (ValueError, AttributeError):
+        session["assessments_message"] = "Choose a valid saved assessment."
+        return redirect(url_for("saved_assessments"))
+    query = urlencode(
+        {
+            "id": "eq." + assessment_id,
+            "user_id": "eq." + g.current_user["id"],
+        }
+    )
+    try:
+        supabase_request(
+            "rest/v1/aslicheck_assessments?" + query,
+            method="DELETE",
+            access_token=g.access_token,
+            extra_headers={"Prefer": "return=minimal"},
+        )
+    except SupabaseError as error:
+        session["assessments_message"] = str(error)
+    else:
+        session["assessments_message"] = "Saved assessment removed."
+    return redirect(url_for("saved_assessments"))
 
 
 def render_report_page(
@@ -1118,7 +1571,7 @@ def render_report_page(
     )
 
 
-# Open Screen 5 with the known listing batch code.
+# Open the post-purchase parcel batch-code check.
 @app.route("/report")
 @login_required
 def report():
@@ -1310,8 +1763,6 @@ def submit_report():
 def skip_product():
     session["checked_link"] = ""
     session["checked_listing"] = None
-    session["proof_items"] = []
-    session["proof_status"] = "Proof not requested"
     session.pop("parcel_batch_code", None)
     return redirect(url_for("home"))
 

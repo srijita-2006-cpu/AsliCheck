@@ -1,0 +1,56 @@
+<!doctype html>
+{% from "_assessment_macros.html" import status_field %}
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Product and price assessment | AsliCheck</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="proof-page">
+    <header class="site-header">
+        <a class="brand" href="{{ url_for('home') }}">AsliCheck</a>
+        {% include "_account_nav.html" %}
+    </header>
+    <main class="screen">
+        {% include "_assessment_progress.html" %}
+        <h1>Product and price</h1>
+        <p>Compare the listing with the manufacturer's product information or
+           another reputable retailer. Price comparisons use the values you enter.</p>
+        <p class="form-help">Product information source: {{ product.source_note }}.
+           Sample listing prices are fictional; verify prices independently.</p>
+        {% if message %}
+        <p class="message" role="alert">{{ message }}</p>
+        {% endif %}
+
+        <form class="assessment-form" action="{{ url_for('assessment_product') }}" method="post">
+            <label for="product_name">Product name or exact model</label>
+            <input id="product_name" name="product_name" type="text" maxlength="200"
+                   value="{{ product.name }}">
+
+            <label for="current_price">Current listed price</label>
+            <input id="current_price" name="current_price" type="text" maxlength="40"
+                   value="{{ product.current_price }}">
+
+            <label for="usual_price">Usual price for comparison (optional)</label>
+            <input id="usual_price" name="usual_price" type="text" maxlength="40"
+                   value="{{ product.usual_price }}">
+            <label for="currency">Currency for both prices</label>
+            <input id="currency" name="currency" type="text" maxlength="8"
+                   value="{{ product.currency }}">
+            <p class="form-help">A price difference is only a prompt to check the
+               listing; this app has no verified price-history source.</p>
+
+            {{ status_field("specifications_complete", "Are the model and key specifications clearly listed?", product_checks.specifications_complete) }}
+            {{ status_field("images_consistent", "Do the photos appear consistent with the described product?", product_checks.images_consistent) }}
+            {{ status_field("description_specific", "Does the description state condition, included items, and limitations?", product_checks.description_specific) }}
+
+            <div class="journey-actions">
+                <button class="primary-button" type="submit">Continue to payment and parcel safety</button>
+                <a class="text-button" href="{{ url_for('assessment_seller') }}">Back to seller verification</a>
+            </div>
+        </form>
+    </main>
+    <footer>Image consistency and product claims are assessed by you, not automatically verified.</footer>
+</body>
+</html>

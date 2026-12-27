@@ -1,0 +1,70 @@
+<!doctype html>
+{% from "_assessment_macros.html" import status_field %}
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Payment and parcel safety | AsliCheck</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="report-page">
+    <header class="site-header">
+        <a class="brand" href="{{ url_for('home') }}">AsliCheck</a>
+        {% include "_account_nav.html" %}
+    </header>
+    <main class="screen">
+        {% include "_assessment_progress.html" %}
+        <h1>Payment and parcel safety</h1>
+        <p>Check the retailer's written checkout, delivery, inspection, and
+           return terms. Do not rely only on a seller's message.</p>
+
+        <form class="assessment-form" action="{{ url_for('assessment_safety') }}" method="post">
+            <label for="payment_method">Payment method offered</label>
+            <select id="payment_method" name="payment_method">
+                {% for value, label in [
+                    ("not_sure", "Not sure"),
+                    ("retailer_checkout", "Retailer's protected checkout"),
+                    ("credit_or_debit_card", "Credit or debit card"),
+                    ("digital_wallet", "Digital wallet"),
+                    ("bank_transfer", "Bank transfer"),
+                    ("cash_on_delivery", "Cash on delivery")
+                ] %}
+                <option value="{{ value }}"
+                        {% if purchase.payment_method == value %}selected{% endif %}>
+                    {{ label }}
+                </option>
+                {% endfor %}
+            </select>
+
+            {{ status_field("payment_protected", "Does the retailer explain buyer or payment protection?", purchase.payment_protected) }}
+            {{ status_field("advance_payment", "Is advance payment requested before placing the order?", purchase.advance_payment) }}
+            {{ status_field("cod_available", "Is cash on delivery available?", purchase.cod_available) }}
+            {{ status_field("delivery_charges_clear", "Are delivery charges and extra fees clear?", purchase.delivery_charges_clear) }}
+            {{ status_field("tracking_available", "Will courier and tracking details be provided?", purchase.tracking_available) }}
+            {{ status_field("inspect_before_acceptance", "Can you inspect the parcel before accepting or paying the courier?", purchase.inspect_before_acceptance) }}
+            {{ status_field("returns_clear", "Are return, replacement, and refund terms clear?", purchase.returns_clear) }}
+
+            <h2>Evidence to keep</h2>
+            <ul>
+                <li>Save a copy of the listing, seller profile, and checkout terms.</li>
+                <li>Keep the order confirmation and payment receipt.</li>
+                <li>Photograph the unopened parcel, shipping label, seal, and any issue.</li>
+                <li>Keep seller messages in the retailer's own messaging system.</li>
+            </ul>
+
+            <div class="journey-actions">
+                <button class="primary-button" type="submit">Review my assessment</button>
+                <a class="text-button" href="{{ url_for('assessment_product') }}">Back to product and price</a>
+            </div>
+        </form>
+
+        <section class="result-card">
+            <h2>Already received the parcel?</h2>
+            <p>Use the parcel page to compare a batch code and optionally save a
+               private report. A batch-code match is not proof of authenticity.</p>
+            <a class="secondary-button" href="{{ url_for('report') }}">Open parcel check</a>
+        </section>
+    </main>
+    <footer>AsliCheck cannot guarantee payment protection or delivery outcomes.</footer>
+</body>
+</html>

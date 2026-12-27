@@ -13,8 +13,9 @@
     </header>
 
     <main class="screen">
+        {% include "_assessment_progress.html" %}
         <h1>Check before you pay</h1>
-        <p class="intro">Paste a product link to see reported problems.</p>
+        <p class="intro">Paste a product link or ASIN to review available listing details. You can also extract text from product screenshots.</p>
 
         {% if message %}
         <p class="message">{{ message }}</p>
@@ -85,8 +86,9 @@
             {% endif %}
 
             <div class="action-row">
-                <a class="secondary-button" href="{{ url_for('ask_seller') }}">Ask seller for proof</a>
-                <a class="text-button" href="{{ url_for('proof') }}">Skip</a>
+                <a class="primary-button" href="{{ url_for('assessment_seller') }}">
+                    Start 5-step purchase assessment
+                </a>
             </div>
         </section>
         {% endif %}
@@ -192,8 +194,11 @@
             {% endif %}
 
             <div class="action-row">
-                <a class="secondary-button" href="{{ url_for('ask_seller') }}">Ask seller for proof</a>
-                <a class="text-button" href="{{ url_for('proof') }}">Skip</a>
+                {% if unknown_answered %}
+                <a class="primary-button" href="{{ url_for('assessment_seller') }}">
+                    Start 5-step purchase assessment
+                </a>
+                {% endif %}
             </div>
         </section>
         {% endif %}
@@ -233,13 +238,15 @@
         </section>
 
         <section class="photo-check" aria-label="Photo text check">
-            <h2>Check a photo</h2>
+            <h2>Extract text from product images</h2>
+            <p>Upload up to 5 screenshots or product photos. OCR reads visible text only; it does not verify images, claims, or authenticity. Images are sent to OCR.space for processing and are not saved by AsliCheck.</p>
             <form action="{{ url_for('read_uploaded_photo') }}" method="post"
                   enctype="multipart/form-data">
-                <label for="photo">Upload a JPG or PNG</label>
-                <input id="photo" name="photo" type="file"
-                       accept=".jpg,.jpeg,.png" required>
-                <button class="primary-button" type="submit">Read photo</button>
+                <label for="photos">Upload JPG or PNG images</label>
+                <input id="photos" name="photos" type="file"
+                       accept=".jpg,.jpeg,.png" multiple required>
+                <p class="form-help">Maximum 5 images and 4 MB combined.</p>
+                <button class="primary-button" type="submit">Extract image text</button>
             </form>
 
             <form action="{{ url_for('read_sample_photo') }}" method="post">

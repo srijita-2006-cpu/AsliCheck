@@ -1,0 +1,12 @@
+{% macro status_field(name, label, value="not_sure") %}
+<fieldset class="assessment-choice">
+    <legend>{{ label }}</legend>
+    {% for option, option_label in [("yes", "Yes"), ("no", "No"), ("not_sure", "Not sure")] %}
+    <label>
+        <input type="radio" name="{{ name }}" value="{{ option }}"
+               {% if value == option %}checked{% endif %} required>
+        {{ option_label }}
+    </label>
+    {% endfor %}
+</fieldset>
+{% endmacro %}

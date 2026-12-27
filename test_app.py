@@ -6,6 +6,7 @@ from urllib.error import HTTPError
 from unittest.mock import patch
 
 import app as app_module
+import assessment as assessment_module
 
 
 class FakeResponse:
@@ -185,6 +186,62 @@ class AppWorkflowTests(unittest.TestCase):
         self.assertIn("AMAZON_RAPIDAPI_KEY", message)
         urlopen.assert_not_called()
 
+    def test_supabase_uses_publishable_key_and_user_token_separately(self):
+        environment = {
+            "SUPABASE_URL": "https://project.example.supabase.co",
+            "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_test",
+        }
+        with patch.dict(os.environ, environment, clear=True):
+            with patch(
+                "urllib.request.urlopen",
+                return_value=FakeResponse({}),
+            ) as urlopen:
+                app_module.supabase_request(
+                    "auth/v1/signup",
+                    method="POST",
+                    payload={"email": "buyer@example.org"},
+                )
+                publishable_request = urlopen.call_args.args[0]
+
+                app_module.supabase_request(
+                    "auth/v1/user",
+                    access_token="user-access-token",
+                )
+                authenticated_request = urlopen.call_args.args[0]
+
+        self.assertEqual(
+            publishable_request.get_header("Apikey"),
+            "sb_publishable_test",
+        )
+        self.assertIsNone(publishable_request.get_header("Authorization"))
+        self.assertEqual(
+            authenticated_request.get_header("Apikey"),
+            "sb_publishable_test",
+        )
+        self.assertEqual(
+            authenticated_request.get_header("Authorization"),
+            "Bearer user-access-token",
+        )
+
+    def test_supabase_accepts_legacy_anon_key_as_a_compatibility_fallback(self):
+        environment = {
+            "SUPABASE_URL": "https://project.example.supabase.co",
+            "SUPABASE_ANON_KEY": "legacy-anon-test",
+        }
+        with patch.dict(os.environ, environment, clear=True):
+            with patch(
+                "urllib.request.urlopen",
+                return_value=FakeResponse({}),
+            ) as urlopen:
+                app_module.supabase_request("auth/v1/signup", method="POST")
+
+        api_request = urlopen.call_args.args[0]
+        self.assertEqual(api_request.get_header("Apikey"), "legacy-anon-test")
+        self.assertEqual(
+            api_request.get_header("Authorization"),
+            "Bearer legacy-anon-test",
+        )
+
     def test_private_pages_redirect_anonymous_users_to_login(self):
         response = self.client.get("/report")
 
@@ -210,26 +267,97 @@ class AppWorkflowTests(unittest.TestCase):
         self.assertTrue(any("aslicheck-refresh-token=test-refresh" in cookie for cookie in cookies))
         self.assertTrue(all("HttpOnly" in cookie for cookie in cookies))
 
-    def test_seller_upload_rejects_file_with_wrong_signature(self):
-        self.client.set_cookie("aslicheck-access-token", "test-access-token")
-
-        def fake_supabase_request(path, **kwargs):
-            if path == "auth/v1/user":
-                return {"id": "user-123"}
-            return None
-
-        with patch("app.supabase_request", side_effect=fake_supabase_request):
-            response = self.client.post(
-                "/send-reply",
-                data={
-                    "proof_items": ["Batch code photo"],
-                    "batch_code_photo": (BytesIO(b"not an image"), "batch.png"),
+    def test_login_shows_actionable_supabase_auth_errors(self):
+        cases = [
+            (
+                {
+                    "code": "email_not_confirmed",
+                    "message": "Email not confirmed",
                 },
-                follow_redirects=True,
+                b"Confirm your email",
+            ),
+            (
+                {
+                    "code": "invalid_credentials",
+                    "message": "Invalid login credentials",
+                },
+                b"Email or password was not accepted",
+            ),
+            (
+                {"code": "invalid_api_key", "message": "Invalid API key"},
+                b"SUPABASE_PUBLISHABLE_KEY",
+            ),
+        ]
+        environment = {
+            "SUPABASE_URL": "https://project.example.supabase.co",
+            "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_test",
+        }
+
+        for error_data, expected_message in cases:
+            auth_error = HTTPError(
+                "https://project.example.supabase.co/auth/v1/token",
+                400,
+                "Bad Request",
+                None,
+                BytesIO(json.dumps(error_data).encode("utf-8")),
+            )
+            with patch.dict(os.environ, environment, clear=True):
+                with patch("urllib.request.urlopen", side_effect=auth_error):
+                    response = self.client.post(
+                        "/login",
+                        data={
+                            "email": "buyer@example.org",
+                            "password": "wrong-password",
+                        },
+                    )
+            auth_error.close()
+
+            self.assertEqual(response.status_code, 200)
+            self.assertIn(expected_message, response.data)
+
+    def test_login_page_has_confirmation_resend_form(self):
+        response = self.client.get("/login")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Resend confirmation email", response.data)
+        self.assertIn(b"Supabase's default email service is", response.data)
+
+    def test_resend_confirmation_calls_supabase_with_signup_email(self):
+        with patch("app.supabase_request", return_value={}) as supabase_request:
+            response = self.client.post(
+                "/resend-confirmation",
+                data={
+                    "email": "buyer@example.org",
+                    "next": "/report",
+                },
             )
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b"file contents do not match its extension", response.data)
+        self.assertIn(b"accepted a request to resend", response.data)
+        self.assertIn(b'value="/report"', response.data)
+        supabase_request.assert_called_once_with(
+            "auth/v1/resend",
+            method="POST",
+            payload={"type": "signup", "email": "buyer@example.org"},
+        )
+
+    def test_resend_confirmation_explains_email_rate_limit(self):
+        rate_limit_error = app_module.SupabaseError(
+            "Supabase request failed (HTTP 429).",
+            status_code=429,
+        )
+        with patch(
+            "app.supabase_request",
+            side_effect=rate_limit_error,
+        ):
+            response = self.client.post(
+                "/resend-confirmation",
+                data={"email": "buyer@example.org"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"limiting confirmation emails", response.data)
+        self.assertIn(b"custom SMTP provider", response.data)
 
     def test_cleanup_removes_private_uploads_in_one_storage_request(self):
         object_paths = ["user-123/report-456/file.png"]
@@ -243,36 +371,251 @@ class AppWorkflowTests(unittest.TestCase):
             access_token="test-access-token",
         )
 
-    def test_seller_upload_saves_valid_private_proof(self):
+    def test_five_screen_assessment_builds_issue_specific_message(self):
+        response = self.client.get("/")
+        self.assertNotIn(b"Screen 1", response.data)
+        self.assertIn(b'aria-label="Product, current step"', response.data)
+
+        seller_response = self.client.get("/assessment/seller")
+        self.assertEqual(seller_response.status_code, 200)
+        self.assertIn(b"Seller details", seller_response.data)
+        self.assertNotIn(b"Screen 2", seller_response.data)
+
+        response = self.client.post(
+            "/assessment/seller",
+            data={
+                "seller_name": "Example Store",
+                "identity_clear": "yes",
+                "business_details": "no",
+                "contact_visible": "no",
+                "invoice_available": "no",
+                "authenticity_evidence": "not_sure",
+                "communication_flags": ["off_platform", "pressure"],
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/assessment/product")
+
+        product_page = self.client.get("/assessment/product")
+        self.assertEqual(product_page.status_code, 200)
+        self.assertIn(b"Product and price", product_page.data)
+        self.assertNotIn(b"Screen 3", product_page.data)
+        response = self.client.post(
+            "/assessment/product",
+            data={
+                "product_name": "Example Charger",
+                "current_price": "500",
+                "usual_price": "1000",
+                "currency": "INR",
+                "specifications_complete": "no",
+                "images_consistent": "not_sure",
+                "description_specific": "no",
+            },
+        )
+        self.assertEqual(response.headers["Location"], "/assessment/safety")
+
+        safety_page = self.client.get("/assessment/safety")
+        self.assertEqual(safety_page.status_code, 200)
+        self.assertIn(b"Payment and parcel safety", safety_page.data)
+        self.assertNotIn(b"Screen 4", safety_page.data)
+        response = self.client.post(
+            "/assessment/safety",
+            data={
+                "payment_method": "bank_transfer",
+                "payment_protected": "no",
+                "advance_payment": "yes",
+                "cod_available": "no",
+                "delivery_charges_clear": "no",
+                "tracking_available": "not_sure",
+                "inspect_before_acceptance": "no",
+                "returns_clear": "no",
+            },
+        )
+        self.assertEqual(response.headers["Location"], "/assessment/decision")
+
+        decision_page = self.client.get("/assessment/decision")
+        self.assertEqual(decision_page.status_code, 200)
+        self.assertIn(b"Your buying snapshot", decision_page.data)
+        self.assertNotIn(b"Screen 5", decision_page.data)
+        self.assertIn(b"Summary of reported checks", decision_page.data)
+        self.assertIn(b"Questions to clarify", decision_page.data)
+        self.assertIn(b"Practical next steps", decision_page.data)
+        self.assertIn(b"Avoid for Now", decision_page.data)
+        self.assertIn(b"retailer&#39;s platform", decision_page.data)
+        self.assertIn(b"proper invoice", decision_page.data)
+        self.assertIn(b"return, replacement, and refund terms", decision_page.data)
+        self.assertIn(b"Download assessment JSON", decision_page.data)
+        with self.client.session_transaction() as client_session:
+            summary = assessment_module.build_assessment_summary(
+                client_session["purchase_assessment"]
+            )
+        self.assertLessEqual(len(summary["seller_message"]), 2000)
+
+    def test_assessment_price_check_uses_user_entered_comparison(self):
+        summary = assessment_module.build_assessment_summary(
+            {
+                "product": {
+                    "current_price": "₹500",
+                    "usual_price": "1,000",
+                    "currency": "INR",
+                },
+                "seller": {},
+                "product_checks": {},
+                "purchase": {},
+            }
+        )
+
+        self.assertEqual(summary["price_comparison"]["discount_percent"], 50.0)
+        self.assertIn("price", summary["warning_signs"][0].lower())
+        self.assertEqual(summary["recommendation"], "Proceed with Caution")
+
+    def test_assessment_save_and_private_shortlist_use_current_user(self):
         self.client.set_cookie("aslicheck-access-token", "test-access-token")
         saved_rows = []
-        storage_paths = []
+        assessment_data = {
+            "product": {
+                "name": "Example Charger",
+                "url": "https://shop.example/item",
+                "current_price": "500",
+                "usual_price": "900",
+                "currency": "INR",
+            },
+            "seller": {},
+            "product_checks": {},
+            "purchase": {},
+        }
 
         def fake_supabase_request(path, **kwargs):
             if path == "auth/v1/user":
                 return {"id": "user-123"}
-            if path.startswith("storage/v1/object/"):
-                storage_paths.append(path)
-            if path == "rest/v1/aslicheck_proofs":
+            if path == "rest/v1/aslicheck_assessments":
                 saved_rows.extend(kwargs["payload"])
+            if path.startswith("rest/v1/aslicheck_assessments?"):
+                return saved_rows
+            return None
+
+        with self.client.session_transaction() as client_session:
+            client_session["purchase_assessment"] = assessment_data
+
+        with patch("app.supabase_request", side_effect=fake_supabase_request):
+            save_response = self.client.post(
+                "/assessment/save",
+                data={"seller_message": "Please confirm the model."},
+            )
+            list_response = self.client.get("/assessments")
+
+        self.assertEqual(save_response.status_code, 302)
+        self.assertEqual(len(saved_rows), 1)
+        self.assertEqual(saved_rows[0]["user_id"], "user-123")
+        self.assertEqual(saved_rows[0]["product_name"], "Example Charger")
+        self.assertEqual(
+            saved_rows[0]["assessment"]["assessment"]["seller_message"],
+            "Please confirm the model.",
+        )
+        self.assertEqual(list_response.status_code, 200)
+        self.assertIn(b"Example Charger", list_response.data)
+        self.assertIn(b"Compare this assessment", list_response.data)
+
+    def test_saved_assessments_compare_only_two_owned_rows(self):
+        self.client.set_cookie("aslicheck-access-token", "test-access-token")
+        first_id = "12345678-1234-5678-1234-567812345678"
+        second_id = "87654321-4321-8765-4321-876543218765"
+        rows = [
+            {
+                "id": first_id,
+                "product_name": "Product A",
+                "recommendation": "Proceed with Caution",
+                "assessment": {
+                    "product": {"current_price": "500", "currency": "INR"},
+                    "seller_checks": {"identity_clear": "yes"},
+                    "product_checks": {"specifications_complete": "no"},
+                    "payment_and_delivery_checks": {"returns_clear": "no"},
+                    "assessment": {"warning_signs": ["warning"], "missing_information": []},
+                },
+            },
+            {
+                "id": second_id,
+                "product_name": "Product B",
+                "recommendation": "Proceed",
+                "assessment": {
+                    "product": {"current_price": "700", "currency": "INR"},
+                    "seller_checks": {"identity_clear": "yes"},
+                    "product_checks": {"specifications_complete": "yes"},
+                    "payment_and_delivery_checks": {"returns_clear": "yes"},
+                    "assessment": {"warning_signs": [], "missing_information": []},
+                },
+            },
+        ]
+
+        def fake_supabase_request(path, **kwargs):
+            if path == "auth/v1/user":
+                return {"id": "user-123"}
+            if path.startswith("rest/v1/aslicheck_assessments?"):
+                self.assertIn("user_id=eq.user-123", path)
+                return rows
             return None
 
         with patch("app.supabase_request", side_effect=fake_supabase_request):
             response = self.client.post(
-                "/send-reply",
+                "/assessments/compare",
+                data={"assessment_ids": [first_id, second_id]},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Compare saved products", response.data)
+        self.assertIn(b"Product A", response.data)
+        self.assertIn(b"Product B", response.data)
+
+    def test_assessment_can_be_exported_as_json(self):
+        with self.client.session_transaction() as client_session:
+            client_session["purchase_assessment"] = {
+                "product": {"name": "Example product"},
+                "seller": {},
+                "product_checks": {},
+                "purchase": {},
+            }
+
+        response = self.client.post(
+            "/assessment/export",
+            data={"seller_message": "Please confirm the model."},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            "attachment; filename=aslicheck-assessment.json",
+            response.headers["Content-Disposition"],
+        )
+        exported = json.loads(response.data.decode("utf-8"))
+        self.assertEqual(exported["product"]["name"], "Example product")
+        self.assertEqual(
+            exported["assessment"]["seller_message"],
+            "Please confirm the model.",
+        )
+
+    def test_product_analysis_extracts_text_from_multiple_images(self):
+        with patch(
+            "app.read_photo_text",
+            side_effect=[
+                ("Model: A100", ""),
+                ("Power: 20W", ""),
+            ],
+        ) as read_photo_text:
+            response = self.client.post(
+                "/read-photo",
                 data={
-                    "proof_items": ["Invoice"],
-                    "invoice": (BytesIO(b"%PDF-1.7 demo"), "invoice.pdf"),
+                    "photos": [
+                        (BytesIO(b"\x89PNG\r\n\x1a\nfirst"), "front.png"),
+                        (BytesIO(b"\xff\xd8\xffsecond"), "label.jpg"),
+                    ]
                 },
                 follow_redirects=True,
             )
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b"uploaded and saved to private storage", response.data)
-        self.assertIn(b"Invoice", response.data)
-        self.assertEqual(len(storage_paths), 1)
-        self.assertEqual(saved_rows[0]["user_id"], "user-123")
-        self.assertEqual(saved_rows[0]["item_name"], "Invoice")
+        self.assertIn(b"front.png", response.data)
+        self.assertIn(b"Model: A100", response.data)
+        self.assertIn(b"Power: 20W", response.data)
+        self.assertEqual(read_photo_text.call_count, 2)
 
     def test_parcel_report_saves_order_batch_description_and_evidence(self):
         self.client.set_cookie("aslicheck-access-token", "test-access-token")

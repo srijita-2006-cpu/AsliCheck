@@ -1,6 +1,7 @@
 <nav class="account-nav" aria-label="Account">
     {% if session.get("account_signed_in") %}
     <span>Account</span>
+    <a href="{{ url_for('saved_assessments') }}">Saved checks</a>
     <form action="{{ url_for('logout') }}" method="post">
         <button type="submit">Sign out</button>
     </form>

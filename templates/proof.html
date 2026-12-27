@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Proof status | AsliCheck</title>
+    <title>Seller contact | AsliCheck</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body class="proof-page">
@@ -12,36 +12,25 @@
         {% include "_account_nav.html" %}
     </header>
     <main class="screen">
-        <h1>Proof card</h1>
-        <p class="proof-status">{{ proof_status }}</p>
-        <h2>Files received</h2>
-        {% if proof_items %}
-        <ul>
-            {% for item in proof_items %}
-            <li>{{ item }}</li>
-            {% endfor %}
-        </ul>
-        {% else %}
-        <p>No proof items were received.</p>
-        {% endif %}
-        <p class="form-help">File type and size are checked; document authenticity is not verified.</p>
-        <h2>We cannot check</h2>
-        <ul>
-            <li>Whether an invoice is copied.</li>
-            <li>Whether this exact item will be delivered.</li>
-            <li>Whether the seller owns or is authorized to sell the product.</li>
-        </ul>
-        <p class="notice">{{ warning }}</p>
+        <h1>Seller contact happens outside AsliCheck</h1>
+        <p>The five-screen assessment helps you review seller, product, price,
+           payment, and delivery information. Its final step prepares a message
+           based on concerns you select. Copy it and send it yourself; AsliCheck
+           does not send messages or receive seller replies.</p>
+        <p>If the retailer provides no way to contact the seller, consider
+           waiting or choosing another listing. Not being able to contact a
+           seller is not, by itself, proof that a product is counterfeit.</p>
         <div class="journey-actions">
-            <a class="primary-button" href="{{ url_for('report') }}">
-                Buy and save details
+            <a class="primary-button" href="{{ url_for('assessment_seller') }}">
+                Start the purchase assessment
             </a>
-            <a class="secondary-button" href="{{ url_for('seller') }}">Ask again</a>
-            <a class="text-button" href="{{ url_for('skip_product') }}">
-                Skip this product
+            <a class="secondary-button"
+               href="{{ url_for('report', form='1') }}">
+                Check a parcel after purchase
             </a>
+            <a class="text-button" href="{{ url_for('home') }}">Back to listings</a>
         </div>
     </main>
-    <footer>File checks do not verify proof authenticity.</footer>
+    <footer>No seller messages or replies are handled by this demo.</footer>
 </body>
 </html>

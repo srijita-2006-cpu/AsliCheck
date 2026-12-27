@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Compare assessments | AsliCheck</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="proof-page">
+    <header class="site-header">
+        <a class="brand" href="{{ url_for('home') }}">AsliCheck</a>
+        {% include "_account_nav.html" %}
+    </header>
+    <main class="screen">
+        <h1>Compare saved products</h1>
+        <p>Comparison is based on the information entered in each assessment;
+           it does not verify either product or seller.</p>
+        <div class="comparison-grid">
+            {% for item in assessments %}
+            <section class="result-card">
+                <h2>{{ item.product_name or "Product name not entered" }}</h2>
+                <p><strong>Recommendation:</strong> {{ item.recommendation }}</p>
+                <p><strong>Listed price:</strong>
+                    {{ item.assessment.product.currency }}
+                    {{ item.assessment.product.current_price or "Not entered" }}</p>
+                <h3>Seller details</h3>
+                <p>{{ item.assessment.seller_checks.name or "Seller name not entered" }}</p>
+                <p>Identity: {{ item.assessment.seller_checks.identity_clear }}</p>
+                <p>Business details: {{ item.assessment.seller_checks.business_details }}</p>
+                <h3>Product checks</h3>
+                <p>Specifications: {{ item.assessment.product_checks.specifications_complete }}</p>
+                <p>Images consistent: {{ item.assessment.product_checks.images_consistent }}</p>
+                <p>Returns clear: {{ item.assessment.payment_and_delivery_checks.returns_clear }}</p>
+                <p><strong>Warnings:</strong>
+                    {{ item.assessment.assessment.warning_signs|length }}</p>
+                <p><strong>Missing:</strong>
+                    {{ item.assessment.assessment.missing_information|length }}</p>
+            </section>
+            {% endfor %}
+        </div>
+        <div class="journey-actions">
+            <a class="primary-button" href="{{ url_for('saved_assessments') }}">
+                Back to saved assessments
+            </a>
+            <a class="text-button" href="{{ url_for('home') }}">Start another check</a>
+        </div>
+    </main>
+    <footer>Use the comparison as a prompt for further checking, not as a purchase guarantee.</footer>
+</body>
+</html>
