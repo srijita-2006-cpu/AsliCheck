@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 220" role="img" aria-labelledby="title desc">
+  <title id="title">Student checking an online charger deal</title>
+  <desc id="desc">A student compares a charger listing on a phone at a softly lit study desk.</desc>
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F8FBFF"/>
+      <stop offset="1" stop-color="#DCEBFF"/>
+    </linearGradient>
+    <linearGradient id="shirt" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5B8DEF"/>
+      <stop offset="1" stop-color="#244FA6"/>
+    </linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#F6D0B2"/>
+      <stop offset="1" stop-color="#D99D78"/>
+    </linearGradient>
+    <linearGradient id="phone" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#26354D"/>
+      <stop offset="1" stop-color="#101827"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="7"/>
+      <feOffset dy="7"/>
+      <feComponentTransfer>
+        <feFuncA type="linear" slope="0.17"/>
+      </feComponentTransfer>
+      <feMerge>
+        <feMergeNode/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <rect width="720" height="220" fill="url(#wall)"/>
+  <circle cx="613" cy="40" r="72" fill="#FFFFFF" opacity=".34"/>
+  <path d="M0 179h720v41H0z" fill="#D6B89C"/>
+  <path d="M0 181h720v7H0z" fill="#C6A485"/>
+  <rect x="484" y="33" width="158" height="112" rx="14" fill="#FFFFFF" opacity=".78"/>
+  <rect x="498" y="46" width="130" height="85" rx="8" fill="#DDEBFA"/>
+  <path d="M500 112c28-31 50-25 71-2 17-28 37-30 57-3v24H500z" fill="#A9C6EA"/>
+  <path d="M514 107c13-17 28-19 41-4" fill="none" stroke="#FFFFFF" stroke-width="4" opacity=".7"/>
+  <ellipse cx="273" cy="194" rx="177" ry="17" fill="#10223E" opacity=".12"/>
+  <g filter="url(#shadow)">
+    <path d="M117 218c3-42 26-67 67-77l37-5 38 6c38 7 59 34 62 76z" fill="url(#shirt)"/>
+    <path d="M196 132l-10 34 36 28 34-28-10-34z" fill="#E8B795"/>
+    <ellipse cx="220" cy="91" rx="42" ry="49" fill="url(#skin)"/>
+    <path d="M178 86c-4-42 21-62 51-60 29 1 43 23 39 52-12-11-18-26-20-35-16 20-40 29-70 31z" fill="#283244"/>
+    <path d="M184 77c-8 22-4 49 6 62-19-9-24-34-18-53z" fill="#283244"/>
+    <path d="M247 76c11 12 13 30 7 45 14-7 19-25 13-39z" fill="#283244"/>
+    <path d="M201 96c5-4 11-4 16 0M229 96c5-4 11-4 16 0" fill="none" stroke="#503D37" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="211" cy="103" r="2.5" fill="#253044"/>
+    <circle cx="238" cy="103" r="2.5" fill="#253044"/>
+    <path d="M218 122c7 5 15 5 22 0" fill="none" stroke="#9D5E4E" stroke-width="3" stroke-linecap="round"/>
+    <path d="M123 164c-14 3-27 13-32 28-3 10 5 17 14 12l37-23z" fill="url(#skin)"/>
+  </g>
+  <g filter="url(#shadow)" transform="rotate(-8 385 124)">
+    <rect x="324" y="42" width="119" height="169" rx="20" fill="url(#phone)"/>
+    <rect x="332" y="51" width="103" height="148" rx="14" fill="#F8FAFC"/>
+    <rect x="366" y="57" width="36" height="5" rx="2.5" fill="#64748B"/>
+    <rect x="342" y="72" width="83" height="18" rx="5" fill="#EAF1FB"/>
+    <circle cx="352" cy="81" r="4" fill="#2563EB"/>
+    <rect x="361" y="78" width="44" height="5" rx="2.5" fill="#718096"/>
+    <rect x="342" y="99" width="83" height="57" rx="7" fill="#E2EEFC"/>
+    <rect x="365" y="107" width="36" height="41" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>
+    <path d="M378 117h10v17h-10z" fill="#CBD5E1"/>
+    <path d="M382 113v-5m4 5v-5" stroke="#94A3B8" stroke-width="3" stroke-linecap="round"/>
+    <rect x="348" y="163" width="48" height="6" rx="3" fill="#253044"/>
+    <rect x="348" y="174" width="32" height="5" rx="2.5" fill="#9AA7B8"/>
+    <rect x="386" y="174" width="33" height="14" rx="7" fill="#2563EB"/>
+    <circle cx="383" cy="203" r="3" fill="#8290A3"/>
+  </g>
+  <path d="M278 154c17 2 28 12 38 22 10 10 16 11 22 5 5-6 2-12-4-19l-26-30c-7-8-17-10-26-5z" fill="url(#skin)" filter="url(#shadow)"/>
+  <path d="M286 160c10 6 18 14 25 21" fill="none" stroke="#F8DDC6" stroke-width="5" stroke-linecap="round" opacity=".8"/>
+  <rect x="534" y="155" width="72" height="31" rx="7" fill="#FFFFFF" filter="url(#shadow)"/>
+  <path d="M547 174l8-8 7 6 9-11 17 15h-41z" fill="#78A7E8"/>
+  <circle cx="555" cy="163" r="3" fill="#F4C970"/>
+</svg>

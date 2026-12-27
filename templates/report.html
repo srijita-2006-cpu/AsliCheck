@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Parcel check | AsliCheck</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="report-page">
+    <header class="site-header">
+        <a class="brand" href="{{ url_for('home') }}">AsliCheck</a>
+        {% include "_account_nav.html" %}
+    </header>
+    <main class="screen">
+        <h1>Check your parcel</h1>
+        {% if batch_code %}
+        <p>Batch code on the listing: <strong>{{ batch_code }}</strong></p>
+        {% else %}
+        <p>No batch code is available on the listing.</p>
+        {% endif %}
+
+        <form action="{{ url_for('compare_batch') }}" method="post">
+            <label for="compare_batch_code">Batch code on your parcel</label>
+            <input id="compare_batch_code" name="batch_code" type="text"
+                   value="{{ parcel_batch_code }}">
+            <div class="journey-actions">
+                <button class="primary-button" type="submit">Compare batch code</button>
+                <button class="secondary-button" type="submit"
+                        formaction="{{ url_for('no_batch_code') }}">
+                    No batch code is available
+                </button>
+            </div>
+        </form>
+
+        {% if batch_message %}
+        <p class="message">{{ batch_message }}</p>
+        {% endif %}
+
+        <p class="notice">A match is not a guarantee.</p>
+
+        {% if report_submitted %}
+        <p class="message">
+            Your report details were saved privately to your account. Nothing
+            was sent to the seller or shopping platform. Order IDs and uploaded
+            documents are stored as provided and are not independently verified.
+        </p>
+        {% endif %}
+
+        {% if report_open and not report_submitted %}
+        <h2>Tell us what happened</h2>
+        <p>Order ID, batch code, and description are saved to your private account. You may attach parcel or item photos.</p>
+        {% if report_form_message %}
+        <p class="message" role="alert">{{ report_form_message }}</p>
+        {% endif %}
+        <form action="{{ url_for('submit_report') }}" method="post"
+              enctype="multipart/form-data">
+            <label for="order_id">Order ID</label>
+            <input id="order_id" name="order_id" type="text" maxlength="120"
+                   autocomplete="off" required
+                   value="{{ report_form_values.get('order_id', '') }}">
+
+            <label for="report_batch_code">Batch code on your parcel (if present)</label>
+            <input id="report_batch_code" name="batch_code" type="text"
+                   maxlength="120"
+                   value="{{ report_form_values.get('batch_code', parcel_batch_code) }}">
+
+            <label for="description">Describe what you observed</label>
+            <textarea id="description" name="description" rows="4"
+                      maxlength="2000" required>{{ report_form_values.get('description', '') }}</textarea>
+
+            <label for="evidence_photos">Parcel or item photos (optional, JPG or PNG)</label>
+            <input id="evidence_photos" name="evidence_photos" type="file"
+                   accept=".jpg,.jpeg,.png" multiple>
+            <p class="form-help">Files are checked for image type and size. Keep all attachments under 4 MB total.</p>
+
+            <div class="journey-actions">
+                <button class="primary-button" type="submit">Save report details</button>
+            </div>
+        </form>
+        {% elif not report_open %}
+        <div class="journey-actions">
+            <a class="primary-button" href="{{ url_for('report', form='1') }}">
+                Something is wrong
+            </a>
+            <a class="text-button" href="{{ url_for('proof') }}">Back</a>
+        </div>
+        {% endif %}
+    </main>
+    <footer>Saved reports are not submitted to sellers or shopping platforms.</footer>
+</body>
+</html>

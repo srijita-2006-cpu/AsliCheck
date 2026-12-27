@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Proof status | AsliCheck</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="proof-page">
+    <header class="site-header">
+        <a class="brand" href="{{ url_for('home') }}">AsliCheck</a>
+        {% include "_account_nav.html" %}
+    </header>
+    <main class="screen">
+        <h1>Proof card</h1>
+        <p class="proof-status">{{ proof_status }}</p>
+        <h2>Files received</h2>
+        {% if proof_items %}
+        <ul>
+            {% for item in proof_items %}
+            <li>{{ item }}</li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p>No proof items were received.</p>
+        {% endif %}
+        <p class="form-help">File type and size are checked; document authenticity is not verified.</p>
+        <h2>We cannot check</h2>
+        <ul>
+            <li>Whether an invoice is copied.</li>
+            <li>Whether this exact item will be delivered.</li>
+            <li>Whether the seller owns or is authorized to sell the product.</li>
+        </ul>
+        <p class="notice">{{ warning }}</p>
+        <div class="journey-actions">
+            <a class="primary-button" href="{{ url_for('report') }}">
+                Buy and save details
+            </a>
+            <a class="secondary-button" href="{{ url_for('seller') }}">Ask again</a>
+            <a class="text-button" href="{{ url_for('skip_product') }}">
+                Skip this product
+            </a>
+        </div>
+    </main>
+    <footer>File checks do not verify proof authenticity.</footer>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 145" role="img" aria-labelledby="title desc">
+  <title id="title">Unknown product link</title>
+  <desc id="desc">A phone displays a product card while a magnifying glass highlights an unknown result.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F6FAFF"/>
+      <stop offset="1" stop-color="#D9E8FC"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#C8DDF8" stop-opacity=".8"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="5"/>
+      <feOffset dy="5"/>
+      <feComponentTransfer>
+        <feFuncA type="linear" slope=".19"/>
+      </feComponentTransfer>
+      <feMerge>
+        <feMergeNode/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <rect width="300" height="145" fill="url(#bg)"/>
+  <circle cx="248" cy="23" r="52" fill="#FFFFFF" opacity=".35"/>
+  <ellipse cx="145" cy="128" rx="85" ry="9" fill="#334155" opacity=".12"/>
+  <g filter="url(#shadow)" transform="rotate(-5 128 74)">
+    <rect x="76" y="19" width="93" height="111" rx="16" fill="#202B3C"/>
+    <rect x="82" y="26" width="81" height="96" rx="11" fill="#FFFFFF"/>
+    <rect x="108" y="30" width="30" height="4" rx="2" fill="#738197"/>
+    <rect x="90" y="42" width="65" height="10" rx="4" fill="#E8EEF6"/>
+    <circle cx="97" cy="47" r="3" fill="#2563EB"/>
+    <rect x="90" y="58" width="65" height="41" rx="6" fill="#EAF2FC"/>
+    <rect x="111" y="64" width="22" height="27" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>
+    <path d="M118 70h8v13h-8z" fill="#CBD5E1"/>
+    <rect x="92" y="105" width="48" height="5" rx="2.5" fill="#8190A5"/>
+    <rect x="92" y="113" width="33" height="4" rx="2" fill="#CBD5E1"/>
+  </g>
+  <g filter="url(#shadow)">
+    <path d="M204 83l30 28" stroke="#52647D" stroke-width="12" stroke-linecap="round"/>
+    <circle cx="192" cy="68" r="33" fill="url(#glass)" stroke="#FFFFFF" stroke-width="5"/>
+    <circle cx="192" cy="68" r="26" fill="#EFF6FF" opacity=".65"/>
+    <text x="192" y="82" text-anchor="middle" font-size="38" font-family="Arial, sans-serif" font-weight="bold" fill="#2563EB">?</text>
+    <path d="M174 51c7-8 17-11 27-9" fill="none" stroke="#FFFFFF" stroke-width="3" opacity=".9" stroke-linecap="round"/>
+  </g>
+  <circle cx="50" cy="39" r="5" fill="#8CB2E7"/>
+  <circle cx="236" cy="38" r="4" fill="#8CB2E7"/>
+  <circle cx="58" cy="91" r="3" fill="#FFFFFF"/>
+</svg>

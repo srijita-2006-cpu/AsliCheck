@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Seller view | AsliCheck</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="seller-page">
+    <header class="site-header">
+        <a class="brand" href="{{ url_for('home') }}">AsliCheck</a>
+        {% include "_account_nav.html" %}
+    </header>
+    <main class="screen">
+        <h1>You are now the SELLER</h1>
+        <p class="seller-note">{{ buyer_note }}</p>
+        <p>Example response window: 48 hours. This demo does not notify an actual seller.</p>
+
+        {% if upload_message %}
+        <p class="message" role="alert">{{ upload_message }}</p>
+        {% endif %}
+
+        <p>Select each proof item you are providing and attach its file. Files are checked for type and size, then saved privately.</p>
+        <form action="{{ url_for('send_reply') }}" method="post"
+              enctype="multipart/form-data">
+            <div class="choice-list">
+                <div class="proof-upload-option">
+                    <label class="choice-card" for="proof-invoice">
+                        <input id="proof-invoice" type="checkbox"
+                               name="proof_items" value="Invoice">
+                        <span>Invoice</span>
+                    </label>
+                    <label class="upload-label" for="invoice">Upload invoice (PDF, JPG, PNG)</label>
+                    <input id="invoice" name="invoice" type="file"
+                           accept=".pdf,.jpg,.jpeg,.png">
+                </div>
+                <div class="proof-upload-option">
+                    <label class="choice-card" for="proof-batch-code">
+                        <input id="proof-batch-code" type="checkbox"
+                               name="proof_items" value="Batch code photo">
+                        <span>Batch code photo</span>
+                    </label>
+                    <label class="upload-label" for="batch_code_photo">Upload batch-code photo (JPG, PNG)</label>
+                    <input id="batch_code_photo" name="batch_code_photo" type="file"
+                           accept=".jpg,.jpeg,.png">
+                </div>
+                <div class="proof-upload-option">
+                    <label class="choice-card" for="proof-pack">
+                        <input id="proof-pack" type="checkbox"
+                               name="proof_items" value="Pack photo">
+                        <span>Pack photo</span>
+                    </label>
+                    <label class="upload-label" for="pack_photo">Upload package photo (JPG, PNG)</label>
+                    <input id="pack_photo" name="pack_photo" type="file"
+                           accept=".jpg,.jpeg,.png">
+                </div>
+            </div>
+            <div class="journey-actions">
+                <button class="primary-button" type="submit">Send reply</button>
+            </div>
+        </form>
+        <form action="{{ url_for('no_reply') }}" method="post"
+              class="journey-actions">
+            <button class="secondary-button" type="submit">No reply yet</button>
+        </form>
+    </main>
+    <footer>Uploaded files are saved privately; they are not delivered to a buyer.</footer>
+</body>
+</html>

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ "Create account" if mode == "register" else "Sign in" }} | AsliCheck</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="home-page">
+    <header class="site-header">
+        <a class="brand" href="{{ url_for('home') }}">AsliCheck</a>
+        {% include "_account_nav.html" %}
+    </header>
+    <main class="screen">
+        <h1>{{ "Create your account" if mode == "register" else "Sign in" }}</h1>
+        <p>Sign in to upload proof privately and save parcel report details to your account.</p>
+
+        {% if message %}
+        <p class="message" role="status">{{ message }}</p>
+        {% endif %}
+
+        <form class="account-form" action="{{ url_for(mode) }}" method="post">
+            <input type="hidden" name="next" value="{{ next_url }}">
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" autocomplete="email" required>
+
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password"
+                   autocomplete="{{ 'new-password' if mode == 'register' else 'current-password' }}"
+                   minlength="8" required>
+
+            {% if mode == "register" %}
+            <label for="confirm_password">Confirm password</label>
+            <input id="confirm_password" name="confirm_password" type="password"
+                   autocomplete="new-password" minlength="8" required>
+            {% endif %}
+
+            <button class="primary-button" type="submit">
+                {{ "Create account" if mode == "register" else "Sign in" }}
+            </button>
+        </form>
+
+        {% if mode == "register" %}
+        <p class="account-switch">
+            Already registered?
+            <a href="{{ url_for('login', next=next_url) }}">Sign in</a>
+        </p>
+        {% else %}
+        <p class="account-switch">
+            New to AsliCheck?
+            <a href="{{ url_for('register', next=next_url) }}">Create an account</a>
+        </p>
+        {% endif %}
+        <a class="text-button" href="{{ url_for('home') }}">Back to home</a>
+    </main>
+    <footer>Account credentials are handled by Supabase Auth.</footer>
+</body>
+</html>

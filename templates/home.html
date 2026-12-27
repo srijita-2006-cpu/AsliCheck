@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AsliCheck</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="home-page">
+    <header class="site-header">
+        <a class="brand" href="{{ url_for('home') }}">AsliCheck</a>
+        {% include "_account_nav.html" %}
+    </header>
+
+    <main class="screen">
+        <h1>Check before you pay</h1>
+        <p class="intro">Paste a product link to see reported problems.</p>
+
+        {% if message %}
+        <p class="message">{{ message }}</p>
+        {% endif %}
+
+        <form class="link-form" action="{{ url_for('check_link') }}" method="post">
+            <label for="link">Paste product link</label>
+            <input id="link" name="link" type="text"
+                   placeholder="Paste product link"
+                   value="{{ link_text }}">
+            <button class="primary-button" type="submit">Check link</button>
+        </form>
+
+        <section class="amazon-search-promo" aria-label="Amazon product lookup">
+            <div>
+                <h2>Looking up an Amazon product?</h2>
+                <p>Search current Amazon product details using a product link.</p>
+            </div>
+            <button class="amazon-search-cta" id="open-amazon-product-dialog"
+                    type="button">Search Amazon products</button>
+        </section>
+
+        {% if listing %}
+        <section class="result-card" aria-label="Listing result">
+            <h2>{{ listing.product_name }}</h2>
+            {% if listing.source == "amazon_api" %}
+            <p>Seller: Not provided by the product API</p>
+            <p>
+                Price:
+                {% if listing.price is not none %}
+                {{ listing.price_currency }} {{ listing.price }}
+                {% else %}
+                Not provided
+                {% endif %}
+                | Rating:
+                {% if listing.product_rating is not none %}
+                {{ listing.product_rating }}
+                {% else %}
+                Not provided
+                {% endif %}
+                {% if listing.rating_count %}
+                ({{ listing.rating_count }} ratings)
+                {% endif %}
+            </p>
+            {% else %}
+            <p>Seller: {{ listing.seller_name }}</p>
+            <p>Price: Rs {{ listing.price }} | Rating: {{ listing.product_rating }}</p>
+            {% endif %}
+
+            {% if reviewed_complaints %}
+            <h3>{{ reviewed_complaints|length }} reviewed complaints</h3>
+            <ul class="complaint-list">
+                {% for complaint in reviewed_complaints %}
+                <li>
+                    <strong>{{ complaint.date }} - {{ complaint.issue }}</strong>
+                    <span>Evidence: {{ complaint.evidence }}</span>
+                    <span>Response: {{ complaint.seller_response }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+            <p class="notice">Reports are not proof.</p>
+            {% elif listing.source == "amazon_api" %}
+            <h3>Complaint data unavailable</h3>
+            <p>Product details came from Amazon data. AsliCheck has no complaint records for this listing.</p>
+            {% else %}
+            <h3>No current complaints</h3>
+            <p>No current complaints. This does not guarantee it is genuine.</p>
+            {% endif %}
+
+            <div class="action-row">
+                <a class="secondary-button" href="{{ url_for('ask_seller') }}">Ask seller for proof</a>
+                <a class="text-button" href="{{ url_for('proof') }}">Skip</a>
+            </div>
+        </section>
+        {% endif %}
+
+        {% if link_text and listing is none %}
+        <section class="unknown-card" aria-label="Unknown listing checklist">
+            <h2>Ask a few questions</h2>
+            <p>Enter the product details you can see before paying.</p>
+
+            <form action="{{ url_for('check_unknown') }}" method="post">
+                {% if unknown_answered %}
+                {% if product_name %}
+                <p>Product: {{ product_name }}</p>
+                {% endif %}
+                {% if product_price %}
+                <p>Price: Rs {{ product_price }}</p>
+                {% endif %}
+                {% endif %}
+
+                <label for="product_name">Product name</label>
+                <input id="product_name" name="product_name" type="text"
+                       placeholder="Product name" value="{{ product_name }}">
+
+                <label for="product_price">Price in Rupees</label>
+                <input id="product_price" name="product_price" type="number"
+                       min="1" placeholder="Price" value="{{ product_price }}">
+
+                <fieldset>
+                    <legend>Is the return policy clear?</legend>
+                    <label><input type="radio" name="return_policy" value="yes"
+                        {% if unknown_answers.get("return_policy") == "yes" %}checked{% endif %}> Yes</label>
+                    <label><input type="radio" name="return_policy" value="no"
+                        {% if unknown_answers.get("return_policy") == "no" %}checked{% endif %}> No</label>
+                    <label><input type="radio" name="return_policy" value="not_sure"
+                        {% if unknown_answers.get("return_policy", "not_sure") == "not_sure" %}checked{% endif %}> Not sure</label>
+                </fieldset>
+
+                <fieldset>
+                    <legend>Is the seller contact complete?</legend>
+                    <label><input type="radio" name="seller_contact" value="yes"
+                        {% if unknown_answers.get("seller_contact") == "yes" %}checked{% endif %}> Yes</label>
+                    <label><input type="radio" name="seller_contact" value="no"
+                        {% if unknown_answers.get("seller_contact") == "no" %}checked{% endif %}> No</label>
+                    <label><input type="radio" name="seller_contact" value="not_sure"
+                        {% if unknown_answers.get("seller_contact", "not_sure") == "not_sure" %}checked{% endif %}> Not sure</label>
+                </fieldset>
+
+                <fieldset>
+                    <legend>Is the seller new or barely rated?</legend>
+                    <label><input type="radio" name="new_seller" value="yes"
+                        {% if unknown_answers.get("new_seller") == "yes" %}checked{% endif %}> Yes</label>
+                    <label><input type="radio" name="new_seller" value="no"
+                        {% if unknown_answers.get("new_seller") == "no" %}checked{% endif %}> No</label>
+                    <label><input type="radio" name="new_seller" value="not_sure"
+                        {% if unknown_answers.get("new_seller", "not_sure") == "not_sure" %}checked{% endif %}> Not sure</label>
+                </fieldset>
+
+                <fieldset>
+                    <legend>Does the description have spelling mistakes?</legend>
+                    <label><input type="radio" name="spelling" value="yes"
+                        {% if unknown_answers.get("spelling") == "yes" %}checked{% endif %}> Yes</label>
+                    <label><input type="radio" name="spelling" value="no"
+                        {% if unknown_answers.get("spelling") == "no" %}checked{% endif %}> No</label>
+                    <label><input type="radio" name="spelling" value="not_sure"
+                        {% if unknown_answers.get("spelling", "not_sure") == "not_sure" %}checked{% endif %}> Not sure</label>
+                </fieldset>
+
+                <fieldset>
+                    <legend>Is the price far below the usual price?</legend>
+                    <label><input type="radio" name="low_price" value="yes"
+                        {% if unknown_answers.get("low_price") == "yes" %}checked{% endif %}> Yes</label>
+                    <label><input type="radio" name="low_price" value="no"
+                        {% if unknown_answers.get("low_price") == "no" %}checked{% endif %}> No</label>
+                    <label><input type="radio" name="low_price" value="not_sure"
+                        {% if unknown_answers.get("low_price", "not_sure") == "not_sure" %}checked{% endif %}> Not sure</label>
+                </fieldset>
+
+                <button class="primary-button" type="submit">Check warning signs</button>
+            </form>
+
+            {% if unknown_answered %}
+            <h3>What to check</h3>
+            {% if warning_signs %}
+            <ul class="warning-list">
+                {% for sign in warning_signs %}
+                <li>{{ sign }}</li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p>No warning signs were selected.</p>
+            {% endif %}
+
+            <h3>Not checked</h3>
+            {% if not_checked_signs %}
+            <ul>
+                {% for sign in not_checked_signs %}
+                <li>{{ sign }}</li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p>Everything was checked.</p>
+            {% endif %}
+            {% endif %}
+
+            <div class="action-row">
+                <a class="secondary-button" href="{{ url_for('ask_seller') }}">Ask seller for proof</a>
+                <a class="text-button" href="{{ url_for('proof') }}">Skip</a>
+            </div>
+        </section>
+        {% endif %}
+
+        <section class="sample-listings" aria-labelledby="sample-listings-title">
+            <h2 id="sample-listings-title">Try 4 sample listings</h2>
+            <p>These examples and complaint reports are fictional sample data.</p>
+            <div class="card-grid" aria-label="Sample product links">
+                <a class="demo-link" href="{{ url_for('check_link') }}?demo=charger-a">
+                    <span class="sample-label">Sample data</span>
+                    <strong>Phone charger</strong>
+                    <span>Price and packaging concerns</span>
+                </a>
+                <a class="demo-link" href="{{ url_for('check_link') }}?demo=earbuds">
+                    <span class="sample-label">Sample data</span>
+                    <strong>Wireless earbuds</strong>
+                    <span>Seller and photo concerns</span>
+                </a>
+                <a class="demo-link" href="{{ url_for('check_link') }}?demo=power-bank">
+                    <span class="sample-label">Sample data</span>
+                    <strong>Power bank</strong>
+                    <span>Capacity and batch-code checks</span>
+                </a>
+                <a class="demo-link" href="{{ url_for('check_link') }}?demo=sunscreen">
+                    <span class="sample-label">Sample data</span>
+                    <strong>Sunscreen</strong>
+                    <span>Packaging report</span>
+                </a>
+            </div>
+            <div class="manual-check-prompt">
+                <p><strong>Don't have a product link or photo?</strong></p>
+                <p>Use the manual checklist instead.</p>
+                <a class="manual-check-link" href="{{ url_for('check_link') }}?demo=xyz">
+                    Check without a link
+                </a>
+            </div>
+        </section>
+
+        <section class="photo-check" aria-label="Photo text check">
+            <h2>Check a photo</h2>
+            <form action="{{ url_for('read_uploaded_photo') }}" method="post"
+                  enctype="multipart/form-data">
+                <label for="photo">Upload a JPG or PNG</label>
+                <input id="photo" name="photo" type="file"
+                       accept=".jpg,.jpeg,.png" required>
+                <button class="primary-button" type="submit">Read photo</button>
+            </form>
+
+            <form action="{{ url_for('read_sample_photo') }}" method="post">
+                <button class="secondary-button" type="submit">
+                    Try sample parcel photo
+                </button>
+            </form>
+
+            {% if ocr_message %}
+            <p class="message" role="status">{{ ocr_message }}</p>
+            {% endif %}
+
+            {% if ocr_text %}
+            <h3>Text found in photo</h3>
+            <pre class="ocr-text">{{ ocr_text }}</pre>
+            {% endif %}
+        </section>
+    </main>
+
+    <dialog class="product-search-dialog" id="amazon-product-dialog"
+            aria-labelledby="amazon-product-dialog-title"
+            data-open-after-search="{{ 'true' if amazon_search_open else 'false' }}">
+        <h2 id="amazon-product-dialog-title">Search Amazon product details</h2>
+        <p>You do not need to find the ASIN yourself. Open the product in Amazon and paste its full link from the address bar (or use Share); AsliCheck extracts the ASIN from the link. You can also enter the 10-character ASIN directly. Short share links may not work, so open them first and copy the final product-page URL. This searches one product at a time in the US region.</p>
+
+        <form class="product-search-form" action="{{ url_for('amazon_product_search') }}"
+              method="post">
+            <label for="amazon-product-query">Paste an Amazon product link</label>
+            <input id="amazon-product-query" name="query" type="search"
+                   value="{{ amazon_search_query }}"
+                   placeholder="https://www.amazon.com/dp/B00B21TLQU"
+                   required>
+            <button class="primary-button" type="submit">Search product</button>
+        </form>
+
+        {% if amazon_search_message %}
+        <p class="message" role="status">{{ amazon_search_message }}</p>
+        {% endif %}
+
+        {% if amazon_search_result %}
+        <div class="product-table-wrap">
+            <table class="product-table">
+                <caption>Product found for ASIN {{ amazon_search_result.asin }}</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">ASIN</th>
+                        <th scope="col">Product</th>
+                        <th scope="col">Price</th>
+                        <th scope="col">Rating</th>
+                        <th scope="col">Ratings</th>
+                        <th scope="col">Availability</th>
+                        <th scope="col">Link</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>{{ amazon_search_result.asin }}</td>
+                        <td>{{ amazon_search_result.product_name }}</td>
+                        <td>
+                            {% if amazon_search_result.price is not none %}
+                            {{ amazon_search_result.price_currency }} {{ amazon_search_result.price }}
+                            {% else %}
+                            Not provided
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if amazon_search_result.product_rating is not none %}
+                            {{ amazon_search_result.product_rating }}
+                            {% else %}
+                            Not provided
+                            {% endif %}
+                        </td>
+                        <td>{{ amazon_search_result.rating_count or "Not provided" }}</td>
+                        <td>{{ amazon_search_result.availability or "Not provided" }}</td>
+                        <td>
+                            <a href="{{ amazon_search_result.link }}"
+                               target="_blank" rel="noopener noreferrer">View product</a>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <form method="dialog" class="dialog-close-form">
+            <button class="secondary-button" type="submit">Close</button>
+        </form>
+    </dialog>
+
+    <footer>Sample complaints are fictional; Amazon product details use RapidAPI.</footer>
+
+    <script>
+        const amazonProductDialog = document.getElementById("amazon-product-dialog");
+        const openAmazonProductDialog = document.getElementById(
+            "open-amazon-product-dialog"
+        );
+
+        openAmazonProductDialog.addEventListener("click", function () {
+            amazonProductDialog.showModal();
+        });
+
+        if (amazonProductDialog.dataset.openAfterSearch === "true") {
+            amazonProductDialog.showModal();
+        }
+    </script>
+</body>
+</html>

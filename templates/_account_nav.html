@@ -1,0 +1,10 @@
+<nav class="account-nav" aria-label="Account">
+    {% if session.get("account_signed_in") %}
+    <span>Account</span>
+    <form action="{{ url_for('logout') }}" method="post">
+        <button type="submit">Sign out</button>
+    </form>
+    {% else %}
+    <a href="{{ url_for('login', next=request.path) }}">Sign in to save details</a>
+    {% endif %}
+</nav>
